@@ -131,6 +131,17 @@
             stroke-width: 3;
         }
     </style>
+
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Frekwencja">
+    <link rel="manifest" id="pwa-manifest-link">
+    <link rel="apple-touch-icon" id="pwa-apple-icon">
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
 
@@ -2492,6 +2503,362 @@
                 setTimeout(() => toast.remove(), 300);
             }, 3200);
         }
+
+        
+        // =========================================================================
+        // 11. FIREBASE CLOUD AUTH & REALTIME SYNC + PWA MANIFEST
+        // =========================================================================
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAyD9z0BG6GZhp32xW9GAq_WW1pkzbxoEQ",
+            authDomain: "kalkulator-frekfencji.firebaseapp.com",
+            databaseURL: "https://kalkulator-frekfencji-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "kalkulator-frekfencji",
+            storageBucket: "kalkulator-frekfencji.firebasestorage.app",
+            messagingSenderId: "478743090444",
+            appId: "1:478743090444:web:42df1d40935dad5059a529",
+            measurementId: "G-YVHBFYXFVD"
+        };
+
+        let fbAuth = null;
+        let fbDb = null;
+        let fbUser = null;
+        let fbUnsubscribe = null;
+        let isApplyingRemoteState = false;
+        let authModalMode = 'login'; // 'login' | 'register'
+
+        function setupDynamicPwaAssets() {
+            try {
+                const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#7c3aed"/></linearGradient></defs><rect width="192" height="192" rx="44" fill="url(#g)"/><rect x="38" y="46" width="116" height="104" rx="18" fill="none" stroke="#ffffff" stroke-width="10"/><line x1="38" y1="78" x2="154" y2="78" stroke="#ffffff" stroke-width="10"/><line x1="68" y1="32" x2="68" y2="58" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/><line x1="124" y1="32" x2="124" y2="58" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/><path d="M68 112l16 16 36-36" fill="none" stroke="#a7f3d0" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+                const iconDataUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
+
+                const appleIconLink = document.getElementById('pwa-apple-icon');
+                if (appleIconLink) appleIconLink.href = iconDataUrl;
+
+                const manifestObj = {
+                    name: 'Kalkulator Frekwencji i Symulator',
+                    short_name: 'Frekwencja',
+                    description: 'Dziennik obecności i symulator nieobecności z synchronizacją w chmurze',
+                    start_url: './',
+                    scope: './',
+                    display: 'standalone',
+                    background_color: '#0f172a',
+                    theme_color: '#4f46e5',
+                    icons: [
+                        { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                        { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                    ]
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                const manifestUrl = URL.createObjectURL(manifestBlob);
+                const manifestLink = document.getElementById('pwa-manifest-link');
+                if (manifestLink) manifestLink.href = manifestUrl;
+            } catch (err) {
+                console.warn('PWA manifest setup warning:', err);
+            }
+        }
+
+        function initFirebaseCloud() {
+            if (!window.firebase || !FIREBASE_CONFIG.apiKey) return;
+
+            if (!firebase.apps.length) {
+                firebase.initializeApp(FIREBASE_CONFIG);
+            }
+            fbAuth = firebase.auth();
+            fbDb = firebase.database();
+
+            injectCloudAccountBar();
+
+            fbAuth.onAuthStateChanged((user) => {
+                fbUser = user;
+                updateCloudAccountUI();
+
+                if (fbUnsubscribe) {
+                    fbUnsubscribe();
+                    fbUnsubscribe = null;
+                }
+
+                if (user) {
+                    closeAuthModal();
+                    startCloudRealtimeListener(user.uid);
+                }
+            });
+        }
+
+        function startCloudRealtimeListener(uid) {
+            const stateRef = fbDb.ref(`users/${uid}/appState`);
+
+            const onValueCb = (snapshot) => {
+                const remote = snapshot.val();
+                if (!remote) {
+                    pushCurrentStateToCloud(appState);
+                    return;
+                }
+
+                const merged = {
+                    subjects: Array.isArray(remote.subjects) ? remote.subjects : appState.subjects,
+                    baseTimetable: remote.baseTimetable || appState.baseTimetable,
+                    weeklyTimetables: remote.weeklyTimetables || {},
+                    attendance: remote.attendance || {},
+                    theme: remote.theme || appState.theme
+                };
+
+                if (JSON.stringify(appState) === JSON.stringify(merged)) {
+                    return;
+                }
+
+                isApplyingRemoteState = true;
+                appState = merged;
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                } catch (_) {}
+                applyTheme(appState.theme);
+                initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+                renderAll();
+                if (typeof previewRangeSimulation === 'function') {
+                    previewRangeSimulation();
+                }
+                isApplyingRemoteState = false;
+            };
+
+            stateRef.on('value', onValueCb);
+            fbUnsubscribe = () => stateRef.off('value', onValueCb);
+        }
+
+        function pushCurrentStateToCloud(stateObj) {
+            if (!fbDb || !fbUser || isApplyingRemoteState) return;
+
+            fbDb.ref(`users/${fbUser.uid}/appState`).set({
+                subjects: stateObj.subjects,
+                baseTimetable: stateObj.baseTimetable,
+                weeklyTimetables: stateObj.weeklyTimetables,
+                attendance: stateObj.attendance,
+                theme: stateObj.theme,
+                updatedAt: Date.now()
+            }).catch((err) => {
+                console.error('Błąd zapisu w chmurze:', err);
+                showToast('Nie udało się wysłać zmiany do chmury.', 'error');
+            });
+        }
+
+        function openAuthModal(mode = 'login') {
+            authModalMode = mode;
+            let overlay = document.getElementById('cloud-auth-modal');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'cloud-auth-modal';
+                overlay.className = 'fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 hidden items-center justify-center p-4';
+                overlay.innerHTML = `
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-view-enter">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 id="auth-modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Zaloguj się do swojego konta</h3>
+                                <p id="auth-modal-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Twoje dane będą automatycznie synchronizowane między PC a telefonem.</p>
+                            </div>
+                            <button type="button" onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4 text-xs font-semibold">
+                            <button type="button" id="auth-tab-login" onclick="switchAuthModalMode('login')" class="py-2 rounded-lg transition">Logowanie</button>
+                            <button type="button" id="auth-tab-register" onclick="switchAuthModalMode('register')" class="py-2 rounded-lg transition">Rejestracja</button>
+                        </div>
+
+                        <form id="cloud-auth-form" onsubmit="handleAuthFormSubmit(event)" class="space-y-3.5">
+                            <div>
+                                <label for="auth-email-input" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Adres e-mail</label>
+                                <input type="email" id="auth-email-input" required placeholder="twoj@email.pl" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="auth-password-input" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hasło</label>
+                                <input type="password" id="auth-password-input" required minlength="6" placeholder="Minimum 6 znaków" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div class="flex items-center justify-between pt-1">
+                                <button type="button" id="auth-reset-btn" onclick="handleResetPassword()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                                    Nie pamiętasz hasła? Wyślij link resetujący
+                                </button>
+                            </div>
+                            <button type="submit" id="auth-submit-btn" class="btn-sheen w-full py-2.5 px-4 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 transition">
+                                Zaloguj się
+                            </button>
+                        </form>
+                    </div>
+                `;
+                document.body.appendChild(overlay);
+            }
+
+            switchAuthModalMode(mode);
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function closeAuthModal() {
+            const overlay = document.getElementById('cloud-auth-modal');
+            if (overlay) {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            }
+        }
+
+        function switchAuthModalMode(mode) {
+            authModalMode = mode;
+            const titleEl = document.getElementById('auth-modal-title');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const loginTab = document.getElementById('auth-tab-login');
+            const regTab = document.getElementById('auth-tab-register');
+
+            if (mode === 'register') {
+                titleEl.textContent = 'Utwórz nowe konto';
+                submitBtn.textContent = 'Załóż konto i połącz';
+                regTab.className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition';
+                loginTab.className = 'py-2 rounded-lg text-slate-600 dark:text-slate-400 transition';
+            } else {
+                titleEl.textContent = 'Zaloguj się do swojego konta';
+                submitBtn.textContent = 'Zaloguj się';
+                loginTab.className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition';
+                regTab.className = 'py-2 rounded-lg text-slate-600 dark:text-slate-400 transition';
+            }
+        }
+
+        function getActionContinueUrl() {
+            return window.location.origin + window.location.pathname;
+        }
+
+        async function handleAuthFormSubmit(e) {
+            e.preventDefault();
+            if (!fbAuth) {
+                showToast('Moduł logowania nie jest jeszcze gotowy.', 'error');
+                return;
+            }
+            const email = document.getElementById('auth-email-input').value.trim();
+            const password = document.getElementById('auth-password-input').value;
+            const submitBtn = document.getElementById('auth-submit-btn');
+            submitBtn.disabled = true;
+
+            try {
+                if (authModalMode === 'register') {
+                    const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+                    if (cred.user && !cred.user.emailVerified) {
+                        try {
+                            await cred.user.sendEmailVerification({ url: getActionContinueUrl() });
+                            showToast('Konto utworzone! Wysłano e-mail weryfikacyjny na Twój adres.', 'success');
+                        } catch (_) {
+                            showToast('Konto utworzone i połączone z chmurą!', 'success');
+                        }
+                    } else {
+                        showToast('Konto utworzone i połączone z chmurą!', 'success');
+                    }
+                } else {
+                    await fbAuth.signInWithEmailAndPassword(email, password);
+                    showToast('Zalogowano! Dane synchronizują się w chmurze.', 'success');
+                }
+            } catch (err) {
+                let msg = 'Nie udało się uwierzytelnić konta.';
+                if (err.code === 'auth/email-already-in-use') msg = 'Ten adres e-mail ma już konto. Przełącz na zakładkę „Logowanie”.';
+                else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') msg = 'Nieprawidłowy e-mail lub hasło.';
+                else if (err.code === 'auth/weak-password') msg = 'Hasło musi mieć co najmniej 6 znaków.';
+                else if (err.message) msg = err.message;
+                showToast(msg, 'error');
+            } finally {
+                submitBtn.disabled = false;
+            }
+        }
+
+        async function handleResetPassword() {
+            if (!fbAuth) return;
+            const emailInput = document.getElementById('auth-email-input');
+            const email = (emailInput ? emailInput.value : '').trim();
+            if (!email) {
+                showToast('Najpierw wpisz adres e-mail w polu powyżej.', 'info');
+                if (emailInput) emailInput.focus();
+                return;
+            }
+            try {
+                await fbAuth.sendPasswordResetEmail(email, { url: getActionContinueUrl() });
+                showToast(`Wysłano link resetujący hasło na adres ${email}.`, 'success');
+            } catch (err) {
+                showToast(err.message || 'Nie udało się wysłać linku resetującego.', 'error');
+            }
+        }
+
+        async function resendVerificationEmail() {
+            if (!fbAuth || !fbAuth.currentUser) return;
+            try {
+                await fbAuth.currentUser.sendEmailVerification({ url: getActionContinueUrl() });
+                showToast('Ponownie wysłano link weryfikacyjny na Twój e-mail.', 'success');
+            } catch (err) {
+                showToast(err.message || 'Nie udało się wysłać e-maila weryfikacyjnego.', 'error');
+            }
+        }
+
+        function logoutCloudUser() {
+            if (!fbAuth) return;
+            fbAuth.signOut().then(() => {
+                showToast('Wylogowano z konta w chmurze.', 'info');
+            });
+        }
+
+        function injectCloudAccountBar() {
+            const mainEl = document.querySelector('main');
+            if (!mainEl || document.getElementById('cloud-account-bar')) return;
+
+            const bar = document.createElement('div');
+            bar.id = 'cloud-account-bar';
+            bar.className = 'max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4';
+            bar.innerHTML = '<div id="cloud-account-bar-inner" class="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs"></div>';
+            mainEl.parentNode.insertBefore(bar, mainEl);
+            updateCloudAccountUI();
+        }
+
+        function updateCloudAccountUI() {
+            const inner = document.getElementById('cloud-account-bar-inner');
+            if (!inner) return;
+
+            if (fbUser) {
+                const verifyBadge = fbUser.emailVerified
+                    ? '<span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">E-mail zweryfikowany</span>'
+                    : '<button type="button" onclick="resendVerificationEmail()" class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-semibold hover:underline">Wyślij link weryfikacyjny</button>';
+
+                inner.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>Zalogowano jako: <strong class="text-slate-900 dark:text-white">${fbUser.email}</strong></span>
+                        <span class="text-slate-400 hidden sm:inline">• Auto-synchronizacja PC ↔ Telefon</span>
+                        ${verifyBadge}
+                    </div>
+                    <button type="button" onclick="logoutCloudUser()" class="px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition">
+                        Wyloguj
+                    </button>
+                `;
+            } else {
+                inner.innerHTML = `
+                    <div class="text-slate-600 dark:text-slate-400">
+                        <strong class="text-slate-800 dark:text-slate-200">Konto i synchronizacja w chmurze:</strong> zaloguj się tym samym e-mailem i hasłem na PC i telefonie, aby automatycznie współdzielić dane.
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openAuthModal('login')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition">
+                            Zaloguj się
+                        </button>
+                        <button type="button" onclick="openAuthModal('register')" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition">
+                            Załóż konto
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        const _origSaveToStorageCloud = saveToStorage;
+        saveToStorage = function() {
+            _origSaveToStorageCloud();
+            pushCurrentStateToCloud(appState);
+        };
+
+        const _origInitAppCloud = initApp;
+        initApp = function() {
+            setupDynamicPwaAssets();
+            _origInitAppCloud();
+            initFirebaseCloud();
+        };
 
         // Boot application
         window.addEventListener('DOMContentLoaded', initApp);
