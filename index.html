@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="pl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalkulator Frekwencji i Symulator Nieobecności</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.7);
+        }
+        .tt-line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            word-break: break-word;
+        }
+        .tt-slot-dragging {
+            opacity: 0.45;
+            transform: scale(0.98);
+        }
+        .tt-drop-target-active {
+            border-color: #6366f1 !important;
+            background-color: rgba(99, 102, 241, 0.08) !important;
+        }
+
+        /* Subtle, refined motion & ambient glow animations */
+        @keyframes viewFadeSlide {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-view-enter {
+            animation: viewFadeSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes subtleGlowPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.14), 0 4px 20px -2px rgba(99, 102, 241, 0.08);
+            }
+            50% {
+                box-shadow: 0 0 22px 2px rgba(99, 102, 241, 0.20), 0 6px 24px -2px rgba(139, 92, 246, 0.12);
+            }
+        }
+        .ambient-glow-card {
+            animation: subtleGlowPulse 5s ease-in-out infinite;
+        }
+
+        .interactive-lift {
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .interactive-lift:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -6px rgba(99, 102, 241, 0.12);
+        }
+        .dark .interactive-lift:hover {
+            box-shadow: 0 10px 28px -5px rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(99, 102, 241, 0.22);
+        }
+
+        .btn-sheen {
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-sheen::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -120%;
+            width: 60%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+            transform: skewX(-20deg);
+            transition: left 0.55s ease;
+            pointer-events: none;
+        }
+        .btn-sheen:hover::after {
+            left: 140%;
+        }
+
+        .chart-point-dot {
+            transition: r 0.18s ease, stroke-width 0.18s ease;
+            cursor: pointer;
+        }
+        .chart-point-dot:hover {
+            r: 6.5;
+            stroke-width: 3;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal Container -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div id="modal-box" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all animate-view-enter">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Potwierdzenie</h3>
+            <p id="modal-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6"></p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Anuluj</button>
+                <button id="modal-confirm" class="px-4 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">Potwierdź</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Subject Modal -->
+    <div id="edit-subject-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-view-enter">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white">Edytuj przedmiot</h3>
+                <button type="button" onclick="closeEditSubjectModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <form onsubmit="saveEditedSubject(event)" class="space-y-4">
+                <input type="hidden" id="edit-subject-id">
+                <div>
+                    <label for="edit-subject-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nazwa przedmiotu</label>
+                    <input type="text" id="edit-subject-name" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Kolor przedmiotu</label>
+                    <div class="flex items-center gap-3">
+                        <input type="color" id="edit-subject-color" class="w-12 h-10 p-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent cursor-pointer shrink-0">
+                        <button type="button" onclick="setRandomColorInEditModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 dark:text-indigo-300 dark:border-indigo-800 transition flex items-center gap-1.5">
+                            <span>🎲</span> Wylosuj kolor
+                        </button>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" onclick="closeEditSubjectModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Anuluj</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">Zapisz zmiany</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Top Navigation Header -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between py-3 gap-3">
+                <!-- Brand -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 transition-transform duration-300 hover:scale-105">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Kalkulator Frekwencji</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Dziennik obecności & symulator „co jeśli”</p>
+                    </div>
+                </div>
+
+                <!-- Quick Global Pill & Actions -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Quick Overall Badge -->
+                    <div id="header-stats-pill" class="hidden md:flex items-center gap-3 px-3.5 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs shadow-2xs">
+                        <div>
+                            <span class="text-slate-500 dark:text-slate-400">Aktualna:</span>
+                            <span id="header-curr-pct" class="font-bold text-slate-900 dark:text-white ml-1">—</span>
+                        </div>
+                        <div class="h-3.5 w-px bg-slate-300 dark:bg-slate-700"></div>
+                        <div>
+                            <span class="text-slate-500 dark:text-slate-400">Prognoza:</span>
+                            <span id="header-proj-pct" class="font-bold text-indigo-600 dark:text-indigo-400 ml-1">—</span>
+                        </div>
+                    </div>
+
+                    <!-- Data Menu Dropdown -->
+                    <div class="relative">
+                        <button onclick="toggleDataMenu()" id="data-menu-btn" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition" title="Eksport / Import danych">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        </button>
+                        <div id="data-menu-dropdown" class="hidden absolute right-0 mt-2 w-52 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 py-1.5 z-40 animate-view-enter">
+                            <button onclick="exportDataJSON()" class="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2">
+                                <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Eksportuj dane (JSON)
+                            </button>
+                            <label class="w-full text-left px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer">
+                                <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                                Importuj dane (JSON)
+                                <input type="file" id="import-file-input" accept=".json" class="hidden" onchange="importDataJSON(event)">
+                            </label>
+                            <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                            <button onclick="promptResetAllData()" class="w-full text-left px-4 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                Wyczyść wszystko
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Theme Toggle -->
+                    <button onclick="toggleTheme()" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition" title="Zmień motyw">
+                        <svg id="theme-icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                        <svg id="theme-icon-moon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <nav class="flex space-x-1 sm:space-x-2 overflow-x-auto pb-0 -mb-px">
+                <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="tab-btn active-tab whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    Kalendarz i Dziennik
+                </button>
+                <button onclick="switchTab('stats')" id="tab-btn-stats" class="tab-btn whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    Statystyki i Symulator
+                    <span id="sim-badge-count" class="hidden ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300">0</span>
+                </button>
+                <button onclick="switchTab('timetable')" id="tab-btn-timetable" class="tab-btn whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    Plan Lekcji i Przedmioty
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- =================================================================== -->
+        <!-- TAB 1: KALENDARZ I DZIENNIK                                         -->
+        <!-- =================================================================== -->
+        <section id="view-calendar" class="tab-view space-y-6 animate-view-enter">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- Left Column: Interactive Monthly Calendar -->
+                <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+                    <!-- Calendar Header -->
+                    <div class="flex items-center justify-between mb-5">
+                        <div>
+                            <h2 id="calendar-month-year" class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white capitalize">Grudzień 2026</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Kliknij dzień, aby zarządzać obecnościami lub symulacją</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="changeMonth(-1)" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition" title="Poprzedni miesiąc">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                            </button>
+                            <button onclick="goToToday()" class="px-3 py-2 rounded-xl text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition">
+                                Dzisiaj
+                            </button>
+                            <button onclick="changeMonth(1)" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition" title="Następny miesiąc">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Days of Week Header -->
+                    <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center mb-2">
+                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 py-1">Pon</div>
+                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 py-1">Wt</div>
+                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 py-1">Śr</div>
+                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 py-1">Czw</div>
+                        <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 py-1">Pt</div>
+                        <div class="text-xs font-semibold text-rose-400 py-1">Sob</div>
+                        <div class="text-xs font-semibold text-rose-400 py-1">Nd</div>
+                    </div>
+
+                    <!-- Calendar Grid -->
+                    <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-2">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- Calendar Legend -->
+                    <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span>100% obecności</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                            <span>Częściowa obecność</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                            <span>Nieobecność</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full border-2 border-purple-500 bg-purple-500/30"></span>
+                            <span>Symulacja (przyszłość)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Daily Lesson Panel -->
+                <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 flex flex-col">
+                    <!-- Selected Date Header -->
+                    <div class="flex flex-wrap items-start justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 id="selected-date-title" class="text-lg font-bold text-slate-900 dark:text-white">Środa, 09.12.2026</h3>
+                                <span id="selected-date-badge" class="px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">Dzisiaj</span>
+                            </div>
+                            <p id="selected-date-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Lekcje załadowane z planu lekcji</p>
+                        </div>
+                    </div>
+
+                    <!-- Bulk Day Actions -->
+                    <div class="py-3 border-b border-slate-100 dark:border-slate-800">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Oznacz cały dzień jako (kliknij ponownie, aby odznaczyć):</span>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <button onclick="setAllDayStatus('present')" id="bulk-btn-present" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-800/60 transition flex items-center justify-center gap-1">
+                                <span>✓</span> Obecny
+                            </button>
+                            <button onclick="setAllDayStatus('absent')" id="bulk-btn-absent" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 dark:text-rose-300 dark:border-rose-800/60 transition flex items-center justify-center gap-1">
+                                <span>✕</span> Nieobecny
+                            </button>
+                            <button onclick="setAllDayStatus('sim_absent')" id="bulk-btn-sim_absent" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 dark:text-purple-300 dark:border-purple-800/60 transition flex items-center justify-center gap-1">
+                                <span>🔮</span> Symuluj brak
+                            </button>
+                            <button onclick="setAllDayStatus('sim_present')" id="bulk-btn-sim_present" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:hover:bg-sky-900/50 dark:text-sky-300 dark:border-sky-800/60 transition flex items-center justify-center gap-1">
+                                <span>🔮</span> Sym: Obecny
+                            </button>
+                            <button onclick="setAllDayStatus('cancelled')" id="bulk-btn-cancelled" class="py-2 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-1">
+                                <span>—</span> Odwołana / Dzień wolny
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lesson List for Selected Day -->
+                    <div id="daily-lessons-list" class="py-4 space-y-3 max-h-[480px] overflow-y-auto pr-1">
+                        <!-- Rendered dynamically -->
+                    </div>
+
+                    <!-- Add Extra Lesson / Substitution -->
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
+                        <div class="flex gap-2">
+                            <select id="extra-lesson-subject" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                            <button onclick="addExtraLessonToDay()" class="btn-sheen px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition whitespace-nowrap">
+                                + Dodaj lekcję
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1.5">Użyj, aby dodać zastępstwo lub dodatkową godzinę w tym dniu.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 2: STATYSTYKI I SYMULATOR                                       -->
+        <!-- =================================================================== -->
+        <section id="view-stats" class="tab-view hidden space-y-6 animate-view-enter">
+            
+            <!-- Alert Banner if below 50% -->
+            <div id="threshold-warning-banner" class="hidden rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 p-4 flex items-start gap-3">
+                <div class="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400 shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                </div>
+                <div>
+                    <h4 class="text-sm font-bold text-rose-900 dark:text-rose-200">Uwaga! Zagrożenie nieklasyfikowaniem (próg 50%)</h4>
+                    <p id="threshold-warning-text" class="text-xs text-rose-700 dark:text-rose-300 mt-0.5">Twoja frekwencja ogólna lub z wybranych przedmiotów spada poniżej wymaganych 50%.</p>
+                </div>
+            </div>
+
+            <!-- Top KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+                <!-- Card 1: Current Overall -->
+                <div class="interactive-lift bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Aktualna frekwencja ogólna</span>
+                        <span class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-current-pct" class="text-3xl font-extrabold text-slate-900 dark:text-white">0.00%</span>
+                        <span id="kpi-current-fraction" class="text-xs font-medium text-slate-500 dark:text-slate-400">(0 / 0 lekcji)</span>
+                    </div>
+                    <div class="mt-3 w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+                        <div id="kpi-current-bar" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Card 2: Projected Overall -->
+                <div class="interactive-lift ambient-glow-card bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 p-5 shadow-sm relative overflow-hidden">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Przewidywana (z symulacją)</span>
+                        <span class="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2.5">
+                        <span id="kpi-projected-pct" class="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">0.00%</span>
+                        <span id="kpi-delta-badge" class="px-2 py-0.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0.00 p.p.</span>
+                    </div>
+                    <p id="kpi-sim-summary" class="mt-3 text-xs text-slate-500 dark:text-slate-400">Brak aktywnych lekcji w symulacji</p>
+                </div>
+
+                <!-- Card 3: Safety Buffer (50% Rule) -->
+                <div class="interactive-lift bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Zapas do progu 50% (ogólna)</span>
+                        <span class="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                        </span>
+                    </div>
+                    <div class="mt-3 flex items-baseline gap-2">
+                        <span id="kpi-buffer-count" class="text-3xl font-extrabold text-slate-900 dark:text-white">0</span>
+                        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">lekcji zapasu</span>
+                    </div>
+                    <p id="kpi-buffer-desc" class="mt-3 text-xs text-slate-500 dark:text-slate-400">Tyle lekcji możesz jeszcze opuścić bez spadku poniżej 50%.</p>
+                </div>
+            </div>
+
+            <!-- Quick "What-If" Date Range Simulator -->
+            <div class="bg-gradient-to-br from-indigo-50/80 via-purple-50/50 to-white dark:from-indigo-950/30 dark:via-purple-950/20 dark:to-slate-900 rounded-2xl border border-indigo-200/80 dark:border-indigo-800/50 p-5 sm:p-6 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span>🔮</span> Szybki Symulator „Co jeśli nie pójdę w te dni?”
+                        </h3>
+                        <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Wybierz zakres dat z przyszłości, aby automatycznie zasymulować nieobecności na podstawie Twojego planu lekcji.</p>
+                    </div>
+                    <button onclick="clearAllSimulations()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+                        Wyczyść wszystkie symulacje
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Data od:</label>
+                        <input type="date" id="sim-date-from" onchange="previewRangeSimulation()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Data do:</label>
+                        <input type="date" id="sim-date-to" onchange="previewRangeSimulation()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tryb symulacji:</label>
+                        <select id="sim-range-mode" onchange="previewRangeSimulation()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="sim_absent">Symulacja: Nieobecny (wagary / wyjazd)</option>
+                            <option value="sim_present">Symulacja: Obecny (nadrabianie frekwencji)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button onclick="applyRangeSimulation()" class="btn-sheen w-full py-2 px-4 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 transition">
+                            Zastosuj w kalendarzu
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Preview Box -->
+                <div id="sim-range-preview" class="mt-4 pt-3 border-t border-indigo-200/60 dark:border-indigo-800/40 text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                    <span>Wybierz zakres dat powyżej, aby zobaczyć podgląd wpływu na frekwencję.</span>
+                </div>
+            </div>
+
+            <!-- Subject Breakdown Table -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Frekwencja według przedmiotów</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Szczegółowe zestawienie obecności, prognozy oraz bezpiecznego marginesu (próg 50%)</p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <div class="relative">
+                            <input type="text" id="stats-search-input" oninput="renderStatsAndSimulator()" placeholder="Szukaj przedmiotu..." class="w-full sm:w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <select id="stats-sort-select" onchange="renderStatsAndSimulator()" class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="name_asc">Sortuj: Nazwa (A–Z)</option>
+                            <option value="name_desc">Sortuj: Nazwa (Z–A)</option>
+                            <option value="curr_desc">Sortuj: Aktualna % (najwyższa)</option>
+                            <option value="curr_asc">Sortuj: Aktualna % (najniższa)</option>
+                            <option value="proj_desc">Sortuj: Przewidywana % (najwyższa)</option>
+                            <option value="proj_asc">Sortuj: Przewidywana % (najniższa)</option>
+                            <option value="buffer_desc">Sortuj: Zapas do 50% (największy)</option>
+                            <option value="buffer_asc">Sortuj: Zapas do 50% (najmniejszy)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-3.5 px-4">Przedmiot</th>
+                                <th class="py-3.5 px-4 text-center">Obecności</th>
+                                <th class="py-3.5 px-4">Aktualna (%)</th>
+                                <th class="py-3.5 px-4 text-center">Symulacja</th>
+                                <th class="py-3.5 px-4">Przewidywana (%)</th>
+                                <th class="py-3.5 px-4 text-right">Zapas do 50%</th>
+                            </tr>
+                        </thead>
+                        <tbody id="subjects-stats-tbody" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                            <!-- Rendered dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Weekly Attendance Trend Chart (Bottom of Stats & Simulator) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span>📈</span> Wykres trendu frekwencji w czasie (tydzień po tygodniu)
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            Skumulowana frekwencja tydzień po tygodniu oraz wpływ symulacji na przebieg krzywej względem progu 50%.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4 text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-0.5 bg-emerald-500 inline-block rounded-full"></span>
+                            <span class="font-medium text-slate-600 dark:text-slate-300">Rzeczywista</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-0.5 border-t-2 border-dashed border-purple-500 inline-block"></span>
+                            <span class="font-medium text-slate-600 dark:text-slate-300">Z symulacją</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-3 h-0.5 border-t border-dashed border-rose-500 inline-block"></span>
+                            <span class="font-medium text-rose-600 dark:text-rose-400">Próg 50%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="attendance-trend-chart-container" class="relative w-full">
+                    <!-- SVG Chart rendered dynamically -->
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 3: PLAN LEKCJI I PRZEDMIOTY                                     -->
+        <!-- =================================================================== -->
+        <section id="view-timetable" class="tab-view hidden space-y-6 animate-view-enter">
+            
+            <!-- Top: Large Weekly Timetable Editor (Mon - Fri) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900 dark:text-white">Tygodniowy Plan Lekcji (Poniedziałek – Piątek)</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Chwyć kafelek lekcji i przeciągnij go w dowolne miejsce (w tym dniu lub na inny dzień), a następnie kliknij <strong>Zatwierdź plan</strong>.</p>
+                        <p id="tt-week-status-label" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 mt-1">Domyślny plan bazowy</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="tt-week-number-badge" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">Tydzień</span>
+                        <button onclick="changeTimetableWeek(-1)" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition" title="Poprzedni tydzień">←</button>
+                        <span id="tt-week-range-label" class="text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-[130px] text-center"></span>
+                        <button onclick="changeTimetableWeek(1)" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold transition" title="Następny tydzień">→</button>
+                        <button onclick="goToCurrentTimetableWeek()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 transition">Bieżący</button>
+                        <button onclick="copyPreviousWeekTimetable()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 transition">Kopiuj poprzedni</button>
+                    </div>
+                </div>
+
+                <!-- Approval Bar for Timetable Draft -->
+                <div id="tt-draft-bar" class="mb-5 p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs text-amber-900 dark:text-amber-200">
+                        <span id="tt-unsaved-indicator" class="font-bold">Tryb edycji planu:</span>
+                        <span>Zatwierdzenie zapisze ten plan dla wybranego tygodnia i nadpisze lekcje w kalendarzu dla odpowiadających mu dni.</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="discardTimetableDraft()" id="tt-discard-btn" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+                            Odrzuć zmiany
+                        </button>
+                        <button type="button" onclick="confirmAndApplyTimetable()" class="btn-sheen px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                            ✓ Zatwierdź plan i nadpisz kalendarz
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4" id="weekly-timetable-grid">
+                    <!-- Rendered dynamically for Mon-Fri -->
+                </div>
+            </div>
+
+            <!-- Bottom: Subjects Manager (Below Timetable) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">Twoje przedmioty</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Dodaj nowe przedmioty, wylosuj dla nich kolory albo edytuj nazwę i barwę każdego przedmiotu.</p>
+                    </div>
+
+                    <!-- Add Subject Form + Randomize All Colors -->
+                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                        <button type="button" onclick="randomizeAllSubjectColors()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:hover:bg-purple-900/60 dark:text-purple-300 dark:border-purple-800/70 transition flex items-center gap-1.5 shrink-0" title="Losowo przydziel wyróżniające się kolory dla wszystkich przedmiotów">
+                            <span>🎲</span> Losuj kolory wszystkim
+                        </button>
+                        <form onsubmit="addNewSubject(event)" class="flex flex-wrap sm:flex-nowrap gap-2 flex-1 sm:flex-initial">
+                            <div class="flex items-center gap-1 shrink-0">
+                                <input type="color" id="new-subject-color" value="#6366f1" class="w-9 h-9 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer" title="Wybierz kolor przedmiotu">
+                                <button type="button" onclick="setRandomNewSubjectColor()" class="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs transition" title="Wylosuj kolor dla nowego przedmiotu">🎲</button>
+                            </div>
+                            <input type="text" id="new-subject-name" placeholder="Pełna nazwa przedmiotu..." required class="flex-1 sm:w-56 min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <button type="submit" class="btn-sheen px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition shrink-0">
+                                Dodaj przedmiot
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Subjects List -->
+                <div id="subjects-manage-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-200 dark:border-slate-800 py-4 mt-8 bg-white/50 dark:bg-slate-900/50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>Wszystkie dane zapisywane są lokalnie w Twojej przeglądarce (localStorage).</span>
+            <span>Próg klasyfikacji w polskiej szkole: <strong>50.00%</strong> obecności.</span>
+        </div>
+    </footer>
+
+    <script>
+        // =========================================================================
+        // 1. STATE MANAGEMENT & DEFAULT DATA
+        // =========================================================================
+        const STORAGE_KEY = 'frekwencja_app_data_v1';
+
+        const CURATED_PALETTE = [
+            '#4f46e5', '#e11d48', '#0284c7', '#d97706', '#16a34a',
+            '#9333ea', '#0d9488', '#2563eb', '#ea580c', '#db2777',
+            '#059669', '#7c3aed', '#ca8a04', '#0891b2', '#dc2626',
+            '#4338ca', '#65a30d', '#c026d3', '#0369a1', '#b45309'
+        ];
+
+        const DEFAULT_SUBJECTS = [
+            { id: 'sub_mat', name: 'Matematyka', color: '#4f46e5' },
+            { id: 'sub_pol', name: 'Język polski', color: '#e11d48' },
+            { id: 'sub_ang', name: 'Język angielski', color: '#0284c7' },
+            { id: 'sub_his', name: 'Historia', color: '#d97706' },
+            { id: 'sub_bio', name: 'Biologia', color: '#16a34a' },
+            { id: 'sub_che', name: 'Chemia', color: '#9333ea' },
+            { id: 'sub_fiz', name: 'Fizyka', color: '#0d9488' },
+            { id: 'sub_inf', name: 'Informatyka', color: '#2563eb' },
+            { id: 'sub_wf',  name: 'WF', color: '#ea580c' }
+        ];
+
+        // Weekday keys: 1 = Mon, 2 = Tue, 3 = Wed, 4 = Thu, 5 = Fri
+        const DEFAULT_TIMETABLE = {
+            1: ['sub_mat', 'sub_mat', 'sub_pol', 'sub_ang', 'sub_his', 'sub_wf'],
+            2: ['sub_pol', 'sub_bio', 'sub_che', 'sub_mat', 'sub_inf', 'sub_inf'],
+            3: ['sub_ang', 'sub_ang', 'sub_fiz', 'sub_his', 'sub_pol', 'sub_wf'],
+            4: ['sub_mat', 'sub_che', 'sub_bio', 'sub_pol', 'sub_ang'],
+            5: ['sub_fiz', 'sub_mat', 'sub_wf', 'sub_his', 'sub_ang']
+        };
+
+        let appState = {
+            subjects: [],
+            baseTimetable: { 1: [], 2: [], 3: [], 4: [], 5: [] },
+            weeklyTimetables: {},
+            attendance: {},
+            theme: 'light'
+        };
+
+        // UI Navigation State
+        const TODAY_STR = formatDateISO(new Date());
+        let selectedDateStr = TODAY_STR;
+        let currentCalendarDate = new Date();
+        let selectedTimetableMondayStr = getMondayISO(TODAY_STR);
+        let timetableDraft = null;
+        let timetableDraftWeekStr = null;
+        let timetableDraftDirty = false;
+        let draggedTimetableItem = null;
+
+        const WEEKDAY_NAMES_PL = ['Niedziela', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota'];
+        const MONTH_NAMES_PL = [
+            'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
+            'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'
+        ];
+        const MONTH_SHORT_PL = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+
+        // =========================================================================
+        // 2. INITIALIZATION & STORAGE
+        // =========================================================================
+        function initApp() {
+            loadFromStorage();
+            applyTheme(appState.theme);
+            initTimetableDraftForWeek(selectedTimetableMondayStr, false);
+            
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const nextWeek = new Date();
+            nextWeek.setDate(nextWeek.getDate() + 5);
+            
+            document.getElementById('sim-date-from').value = formatDateISO(tomorrow);
+            document.getElementById('sim-date-to').value = formatDateISO(nextWeek);
+
+            renderAll();
+            previewRangeSimulation();
+
+            document.addEventListener('click', (e) => {
+                const dropdown = document.getElementById('data-menu-dropdown');
+                const btn = document.getElementById('data-menu-btn');
+                if (!dropdown.contains(e.target) && !btn.contains(e.target)) {
+                    dropdown.classList.add('hidden');
+                }
+            });
+        }
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const legacyTimetable = parsed.baseTimetable || parsed.timetable || JSON.parse(JSON.stringify(DEFAULT_TIMETABLE));
+                    appState = {
+                        subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [...DEFAULT_SUBJECTS],
+                        baseTimetable: legacyTimetable,
+                        weeklyTimetables: parsed.weeklyTimetables || {},
+                        attendance: parsed.attendance || {},
+                        theme: parsed.theme || 'light'
+                    };
+                } else {
+                    appState.subjects = [...DEFAULT_SUBJECTS];
+                    appState.baseTimetable = JSON.parse(JSON.stringify(DEFAULT_TIMETABLE));
+                    appState.weeklyTimetables = {};
+                    saveToStorage();
+                }
+            } catch (err) {
+                console.error('Błąd odczytu danych:', err);
+                appState.subjects = [...DEFAULT_SUBJECTS];
+                appState.baseTimetable = JSON.parse(JSON.stringify(DEFAULT_TIMETABLE));
+                appState.weeklyTimetables = {};
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (err) {
+                showToast('Nie udało się zapisać danych w pamięci przeglądarki.', 'error');
+            }
+        }
+
+        function renderAll() {
+            renderCalendar();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            renderTimetableAndSubjects();
+            updateGlobalHeaderStats();
+        }
+
+        // =========================================================================
+        // 3. HELPER FUNCTIONS (DATES, COLORS & TIMETABLE RESOLUTION)
+        // =========================================================================
+        function generateDistinctHexColor(excludeHex = null) {
+            const available = CURATED_PALETTE.filter(c => c.toLowerCase() !== (excludeHex || '').toLowerCase());
+            if (available.length > 0 && Math.random() < 0.75) {
+                return available[Math.floor(Math.random() * available.length)];
+            }
+            const hue = Math.floor(Math.random() * 360);
+            const sat = 68 + Math.floor(Math.random() * 18);
+            const light = 44 + Math.floor(Math.random() * 12);
+            return hslToHex(hue, sat, light);
+        }
+
+        function hslToHex(h, s, l) {
+            l /= 100;
+            const a = s * Math.min(l, 1 - l) / 100;
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * color).toString(16).padStart(2, '0');
+            };
+            return `#${f(0)}${f(8)}${f(4)}`;
+        }
+
+        function formatDateISO(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function parseDateISO(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function getMondayISO(dateStr) {
+            const d = parseDateISO(dateStr);
+            const day = d.getDay();
+            d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
+            return formatDateISO(d);
+        }
+
+        function getISOWeekNumber(dateObj) {
+            const temp = new Date(Date.UTC(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()));
+            const dayNum = temp.getUTCDay() || 7;
+            temp.setUTCDate(temp.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(temp.getUTCFullYear(), 0, 1));
+            return Math.ceil((((temp - yearStart) / 86400000) + 1) / 7);
+        }
+
+        function formatWeekRangeLabel(mondayStr) {
+            const mon = parseDateISO(mondayStr);
+            const sun = new Date(mon);
+            sun.setDate(sun.getDate() + 6);
+            const fmt = d => `${d.getDate()} ${MONTH_SHORT_PL[d.getMonth()]}`;
+            return mon.getFullYear() === sun.getFullYear()
+                ? `${fmt(mon)} – ${fmt(sun)} ${sun.getFullYear()}`
+                : `${fmt(mon)} ${mon.getFullYear()} – ${fmt(sun)} ${sun.getFullYear()}`;
+        }
+
+        function getTimetableForDate(dateStr) {
+            const mondayStr = getMondayISO(dateStr);
+            return (appState.weeklyTimetables && appState.weeklyTimetables[mondayStr])
+                || appState.baseTimetable || DEFAULT_TIMETABLE;
+        }
+
+        function formatDisplayDate(dateStr) {
+            const d = parseDateISO(dateStr);
+            const dayName = WEEKDAY_NAMES_PL[d.getDay()];
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            return `${dayName}, ${dd}.${mm}.${yyyy}`;
+        }
+
+        function getSubjectById(id) {
+            return appState.subjects.find(s => s.id === id) || { id, name: 'Usunięty przedmiot', color: '#64748b' };
+        }
+
+        function buildLessonsFromSubjectList(dateStr, subjectIds) {
+            return (subjectIds || []).map((subId, idx) => ({
+                id: `${dateStr}_${idx}_${Math.random().toString(36).substr(2, 5)}`,
+                subjectId: subId,
+                status: 'unmarked'
+            }));
+        }
+
+        function getOrCreateDayLessons(dateStr, persist = false) {
+            if (appState.attendance[dateStr]) {
+                return appState.attendance[dateStr];
+            }
+            const dateObj = parseDateISO(dateStr);
+            const dayOfWeek = dateObj.getDay();
+            const weekSchedule = getTimetableForDate(dateStr);
+            const templateSubjectIds = weekSchedule[dayOfWeek] || [];
+            
+            const generated = buildLessonsFromSubjectList(dateStr, templateSubjectIds);
+
+            if (persist && generated.length > 0) {
+                appState.attendance[dateStr] = generated;
+                saveToStorage();
+            }
+            return generated;
+        }
+
+        // =========================================================================
+        // 4. TAB NAVIGATION & THEME
+        // =========================================================================
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-view').forEach(el => {
+                el.classList.add('hidden');
+                el.classList.remove('animate-view-enter');
+            });
+            const targetView = document.getElementById(`view-${tabName}`);
+            targetView.classList.remove('hidden');
+            void targetView.offsetWidth;
+            targetView.classList.add('animate-view-enter');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('border-indigo-600', 'text-indigo-600', 'dark:border-indigo-400', 'dark:text-indigo-400');
+                btn.classList.add('border-transparent', 'text-slate-500', 'hover:text-slate-700', 'dark:text-slate-400', 'dark:hover:text-slate-200');
+            });
+
+            const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+            activeBtn.classList.remove('border-transparent', 'text-slate-500', 'hover:text-slate-700', 'dark:text-slate-400', 'dark:hover:text-slate-200');
+            activeBtn.classList.add('border-indigo-600', 'text-indigo-600', 'dark:border-indigo-400', 'dark:text-indigo-400');
+
+            if (tabName === 'stats') {
+                renderStatsAndSimulator();
+                previewRangeSimulation();
+            } else if (tabName === 'calendar') {
+                renderCalendar();
+                renderDailyPanel();
+            } else if (tabName === 'timetable') {
+                if (timetableDraftWeekStr !== selectedTimetableMondayStr) {
+                    initTimetableDraftForWeek(selectedTimetableMondayStr, false);
+                }
+                renderTimetableAndSubjects();
+            }
+        }
+
+        function toggleTheme() {
+            appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
+            applyTheme(appState.theme);
+            saveToStorage();
+            renderWeeklyTrendChart();
+        }
+
+        function applyTheme(theme) {
+            const html = document.documentElement;
+            if (theme === 'dark') {
+                html.classList.add('dark');
+            } else {
+                html.classList.remove('dark');
+            }
+        }
+
+        function toggleDataMenu() {
+            document.getElementById('data-menu-dropdown').classList.toggle('hidden');
+        }
+
+        // =========================================================================
+        // 5. CALENDAR & DAILY LOG LOGIC
+        // =========================================================================
+        function changeMonth(delta) {
+            currentCalendarDate.setMonth(currentCalendarDate.getMonth() + delta);
+            renderCalendar();
+        }
+
+        function goToToday() {
+            currentCalendarDate = new Date();
+            selectedDateStr = TODAY_STR;
+            renderCalendar();
+            renderDailyPanel();
+        }
+
+        function selectCalendarDay(dateStr) {
+            selectedDateStr = dateStr;
+            renderCalendar();
+            renderDailyPanel();
+        }
+
+        function renderCalendar() {
+            const year = currentCalendarDate.getFullYear();
+            const month = currentCalendarDate.getMonth();
+
+            document.getElementById('calendar-month-year').textContent = `${MONTH_NAMES_PL[month]} ${year}`;
+
+            const firstDayOfMonth = new Date(year, month, 1);
+            const lastDayOfMonth = new Date(year, month + 1, 0);
+            
+            let startOffset = firstDayOfMonth.getDay() - 1;
+            if (startOffset < 0) startOffset = 6;
+
+            const totalDays = lastDayOfMonth.getDate();
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+
+            for (let i = 0; i < startOffset; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'h-14 sm:h-16 rounded-xl bg-slate-50/50 dark:bg-slate-800/20';
+                grid.appendChild(emptyCell);
+            }
+
+            for (let day = 1; day <= totalDays; day++) {
+                const dObj = new Date(year, month, day);
+                const dStr = formatDateISO(dObj);
+                const isToday = dStr === TODAY_STR;
+                const isSelected = dStr === selectedDateStr;
+                const dayOfWeek = dObj.getDay();
+                const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+                const records = appState.attendance[dStr] || [];
+                const activeRecords = records.filter(r => r.status !== 'unmarked' && r.status !== 'cancelled');
+                
+                let presentCount = 0;
+                let absentCount = 0;
+                let simAbsentCount = 0;
+                let simPresentCount = 0;
+
+                activeRecords.forEach(r => {
+                    if (r.status === 'present') presentCount++;
+                    else if (r.status === 'absent') absentCount++;
+                    else if (r.status === 'sim_absent') simAbsentCount++;
+                    else if (r.status === 'sim_present') simPresentCount++;
+                });
+
+                const hasSim = simAbsentCount > 0 || simPresentCount > 0;
+                const hasReal = presentCount > 0 || absentCount > 0;
+
+                let borderClass = 'border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700';
+                let bgClass = isWeekend ? 'bg-slate-50/70 dark:bg-slate-900/40' : 'bg-white dark:bg-slate-900';
+
+                if (isSelected) {
+                    borderClass = 'border-indigo-600 dark:border-indigo-400 ring-2 ring-indigo-500/20';
+                    bgClass = 'bg-indigo-50/50 dark:bg-indigo-950/30';
+                } else if (hasSim) {
+                    borderClass = 'border-dashed border-purple-400 dark:border-purple-600';
+                }
+
+                let dotsHtml = '';
+                if (hasReal || hasSim) {
+                    dotsHtml += `<div class="flex items-center justify-center gap-1 mt-1">`;
+                    if (presentCount > 0 && absentCount === 0 && !hasSim) {
+                        dotsHtml += `<span class="w-2 h-2 rounded-full bg-emerald-500" title="100% obecności"></span>`;
+                    } else if (absentCount > 0 && presentCount === 0) {
+                        dotsHtml += `<span class="w-2 h-2 rounded-full bg-rose-500" title="Nieobecność"></span>`;
+                    } else if (presentCount > 0 && absentCount > 0) {
+                        dotsHtml += `<span class="w-2 h-2 rounded-full bg-amber-500" title="Częściowa obecność"></span>`;
+                    }
+
+                    if (simAbsentCount > 0) {
+                        dotsHtml += `<span class="w-2 h-2 rounded-full bg-purple-500 animate-pulse" title="Symulacja nieobecności"></span>`;
+                    }
+                    if (simPresentCount > 0) {
+                        dotsHtml += `<span class="w-2 h-2 rounded-full bg-sky-500" title="Symulacja obecności"></span>`;
+                    }
+                    dotsHtml += `</div>`;
+                } else if (!isWeekend && (getTimetableForDate(dStr)[dayOfWeek] || []).length > 0) {
+                    dotsHtml += `<div class="flex items-center justify-center mt-1"><span class="w-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700"></span></div>`;
+                }
+
+                const cell = document.createElement('button');
+                cell.type = 'button';
+                cell.onclick = () => selectCalendarDay(dStr);
+                cell.className = `h-14 sm:h-16 rounded-xl border ${borderClass} ${bgClass} p-1.5 flex flex-col items-center justify-between transition-all duration-150 hover:-translate-y-0.5 cursor-pointer relative`;
+                
+                cell.innerHTML = `
+                    <span class="text-xs sm:text-sm font-semibold ${isToday ? 'w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/30' : (isWeekend ? 'text-rose-400' : 'text-slate-700 dark:text-slate-200')}">
+                        ${day}
+                    </span>
+                    ${dotsHtml}
+                `;
+                grid.appendChild(cell);
+            }
+        }
+
+        function updateBulkButtonsVisualState(lessons) {
+            const statuses = ['present', 'absent', 'sim_absent', 'sim_present', 'cancelled'];
+            statuses.forEach(st => {
+                const btn = document.getElementById(`bulk-btn-${st}`);
+                if (!btn) return;
+                const allHaveStatus = lessons.length > 0 && lessons.every(l => l.status === st);
+                if (allHaveStatus) {
+                    btn.classList.add('ring-2', 'ring-offset-1', 'ring-indigo-500');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-offset-1', 'ring-indigo-500');
+                }
+            });
+        }
+
+        function renderDailyPanel() {
+            const titleEl = document.getElementById('selected-date-title');
+            const badgeEl = document.getElementById('selected-date-badge');
+            const subtitleEl = document.getElementById('selected-date-subtitle');
+            const listEl = document.getElementById('daily-lessons-list');
+
+            titleEl.textContent = formatDisplayDate(selectedDateStr);
+            
+            if (selectedDateStr === TODAY_STR) {
+                badgeEl.textContent = 'Dzisiaj';
+                badgeEl.classList.remove('hidden');
+            } else if (selectedDateStr > TODAY_STR) {
+                badgeEl.textContent = 'Przyszłość';
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+
+            const extraSelect = document.getElementById('extra-lesson-subject');
+            extraSelect.innerHTML = appState.subjects.map(s => 
+                `<option value="${s.id}">${s.name}</option>`
+            ).join('');
+
+            const lessons = getOrCreateDayLessons(selectedDateStr, false);
+            const isStored = Boolean(appState.attendance[selectedDateStr]);
+            updateBulkButtonsVisualState(lessons);
+
+            if (lessons.length === 0) {
+                subtitleEl.textContent = 'Brak zaplanowanych lekcji w tym dniu.';
+                listEl.innerHTML = `
+                    <div class="text-center py-8 px-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
+                        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Wolny dzień od zajęć 🎉</p>
+                        <p class="text-xs text-slate-400 mt-1">Możesz dodać pojedynczą lekcję poniżej, jeśli masz odrabianie zajęć.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            subtitleEl.textContent = isStored 
+                ? `Zapisane lekcje (${lessons.length}) — kliknij status, aby zmienić` 
+                : `Podgląd z planu lekcji (${lessons.length}) — kliknij status, aby zapisać`;
+
+            listEl.innerHTML = lessons.map((lesson, idx) => {
+                const subj = getSubjectById(lesson.subjectId);
+                const st = lesson.status;
+
+                const btnBase = 'px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition flex items-center justify-center gap-1';
+                
+                const presentCls = st === 'present'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400';
+
+                const absentCls = st === 'absent'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-rose-400';
+
+                const simAbsentCls = st === 'sim_absent'
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-purple-400';
+
+                const simPresentCls = st === 'sim_present'
+                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-400';
+
+                const cancelledCls = st === 'cancelled'
+                    ? 'bg-slate-600 text-white border-slate-600'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-600';
+
+                return `
+                    <div class="p-3 rounded-xl border ${st === 'cancelled' ? 'opacity-60 border-slate-200 dark:border-slate-800' : 'border-slate-200/90 dark:border-slate-800'} bg-slate-50/40 dark:bg-slate-800/30 transition">
+                        <div class="flex items-center justify-between gap-2 mb-2.5">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-5 h-5 rounded-md bg-slate-200/80 dark:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0">${idx + 1}</span>
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${subj.color}"></span>
+                                <span class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${subj.name}</span>
+                                ${lesson.substituteSubjectId ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 font-semibold">Zastępstwo: ${getSubjectById(lesson.substituteSubjectId).name}</span>` : ''}
+                                ${lesson.isCustom ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-medium">Dodatkowa</span>' : ''}
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="toggleSubstitutionEditor(${idx})" class="text-[10px] font-semibold px-2 py-1 rounded-lg border ${lesson.substituteSubjectId ? 'bg-sky-600 text-white border-sky-600' : 'bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'} hover:bg-sky-100 dark:hover:bg-sky-900/40 transition" title="Ustaw przedmiot, na który jest zastępstwo">${lesson.substituteSubjectId ? 'Zmień zastępstwo' : 'Zastępstwo'}</button>
+                                <button onclick="removeLessonFromDay(${idx})" class="text-slate-400 hover:text-rose-500 p-1 rounded-lg transition" title="Usuń tę lekcję z tego dnia">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="substitution-editor-${idx}" class="${lesson.substituteSubjectId ? '' : 'hidden'} mb-2.5 flex flex-wrap items-center gap-2">
+                            <label for="substitution-select-${idx}" class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Zastępstwo liczone jako:</label>
+                            <select id="substitution-select-${idx}" onchange="setLessonSubstitution(${idx}, this.value)" class="min-w-0 flex-1 rounded-lg border border-sky-200 dark:border-sky-800 bg-white dark:bg-slate-800 px-2 py-1.5 text-xs text-slate-800 dark:text-slate-100">
+                                <option value="">Bez zastępstwa — ${subj.name}</option>
+                                ${appState.subjects.filter(s => s.id !== lesson.subjectId).map(s => `<option value="${s.id}" ${lesson.substituteSubjectId === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}
+                            </select>
+                        </div>
+
+                        <!-- 5 Status Toggles -->
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                            <button onclick="setLessonStatus(${idx}, 'present')" class="${btnBase} ${presentCls}" title="Obecny">
+                                Obecny
+                            </button>
+                            <button onclick="setLessonStatus(${idx}, 'absent')" class="${btnBase} ${absentCls}" title="Nieobecny">
+                                Nieobecny
+                            </button>
+                            <button onclick="setLessonStatus(${idx}, 'sim_absent')" class="${btnBase} ${simAbsentCls}" title="Symuluj nieobecność w przyszłości">
+                                Sym: Brak
+                            </button>
+                            <button onclick="setLessonStatus(${idx}, 'sim_present')" class="${btnBase} ${simPresentCls}" title="Symuluj obecność w przyszłości">
+                                Sym: Obecny
+                            </button>
+                            <button onclick="setLessonStatus(${idx}, 'cancelled')" class="${btnBase} ${cancelledCls} col-span-2 sm:col-span-1" title="Lekcja odwołana / wolne (nie liczy się)">
+                                Odwołana
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleSubstitutionEditor(lessonIndex) {
+            const editor = document.getElementById(`substitution-editor-${lessonIndex}`);
+            if (editor) editor.classList.toggle('hidden');
+        }
+
+        function setLessonSubstitution(lessonIndex, targetSubjectId) {
+            const lessons = getOrCreateDayLessons(selectedDateStr, true);
+            if (!lessons[lessonIndex]) return;
+            if (targetSubjectId && !appState.subjects.some(s => s.id === targetSubjectId)) return;
+            if (targetSubjectId) lessons[lessonIndex].substituteSubjectId = targetSubjectId;
+            else delete lessons[lessonIndex].substituteSubjectId;
+            appState.attendance[selectedDateStr] = lessons;
+            saveToStorage();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            updateGlobalHeaderStats();
+            showToast(targetSubjectId ? `Frekwencja tej lekcji będzie liczona dla: ${getSubjectById(targetSubjectId).name}.` : 'Usunięto zastępstwo. Frekwencja wróciła do pierwotnego przedmiotu.', 'success');
+        }
+
+        function setLessonStatus(lessonIndex, newStatus) {
+            const lessons = getOrCreateDayLessons(selectedDateStr, true);
+            if (!lessons[lessonIndex]) return;
+
+            if (lessons[lessonIndex].status === newStatus) {
+                lessons[lessonIndex].status = 'unmarked';
+            } else {
+                lessons[lessonIndex].status = newStatus;
+            }
+
+            appState.attendance[selectedDateStr] = lessons;
+            saveToStorage();
+            renderCalendar();
+            renderDailyPanel();
+            updateGlobalHeaderStats();
+        }
+
+        function setAllDayStatus(status) {
+            const lessons = getOrCreateDayLessons(selectedDateStr, true);
+            if (lessons.length === 0) {
+                showToast('Brak lekcji w tym dniu do oznaczenia.', 'info');
+                return;
+            }
+
+            const allAlreadyHaveThisStatus = lessons.every(l => l.status === status);
+            const targetStatus = allAlreadyHaveThisStatus ? 'unmarked' : status;
+
+            lessons.forEach(l => {
+                l.status = targetStatus;
+            });
+            appState.attendance[selectedDateStr] = lessons;
+            saveToStorage();
+            renderCalendar();
+            renderDailyPanel();
+            updateGlobalHeaderStats();
+            
+            const labels = {
+                present: 'Obecny',
+                absent: 'Nieobecny',
+                sim_absent: 'Sym: Brak',
+                sim_present: 'Sym: Obecny',
+                cancelled: 'Odwołana / Dzień wolny'
+            };
+
+            if (targetStatus === 'unmarked') {
+                showToast(`Odznaczono opcję „${labels[status]}” dla całego dnia.`, 'info');
+            } else {
+                showToast(`Cały dzień oznaczono jako: ${labels[status]}`, 'success');
+            }
+        }
+
+        function addExtraLessonToDay() {
+            const select = document.getElementById('extra-lesson-subject');
+            const subjectId = select.value;
+            if (!subjectId) return;
+
+            const lessons = getOrCreateDayLessons(selectedDateStr, true);
+            lessons.push({
+                id: `${selectedDateStr}_custom_${Date.now()}`,
+                subjectId,
+                status: selectedDateStr > TODAY_STR ? 'sim_present' : 'present',
+                isCustom: true
+            });
+            appState.attendance[selectedDateStr] = lessons;
+            saveToStorage();
+            renderCalendar();
+            renderDailyPanel();
+            updateGlobalHeaderStats();
+            showToast('Dodano lekcję do wybranego dnia.', 'success');
+        }
+
+        function removeLessonFromDay(index) {
+            const lessons = getOrCreateDayLessons(selectedDateStr, false);
+            const targetLesson = lessons[index];
+            if (!targetLesson) return;
+
+            const subjName = getSubjectById(targetLesson.subjectId).name;
+            showConfirmModal(
+                'Usunąć lekcję z tego dnia?',
+                `Czy na pewno chcesz usunąć lekcję „${subjName}” (${index + 1}) z dnia ${formatDisplayDate(selectedDateStr)}?`,
+                () => {
+                    const persistedLessons = getOrCreateDayLessons(selectedDateStr, true);
+                    if (!persistedLessons[index]) return;
+                    persistedLessons.splice(index, 1);
+                    appState.attendance[selectedDateStr] = persistedLessons;
+                    saveToStorage();
+                    renderCalendar();
+                    renderDailyPanel();
+                    renderStatsAndSimulator();
+                    updateGlobalHeaderStats();
+                    showToast(`Usunięto lekcję: ${subjName}.`, 'info');
+                }
+            );
+        }
+
+        // =========================================================================
+        // 6. STATISTICS, 50% THRESHOLD MATH & WEEKLY TREND CHART
+        // =========================================================================
+        function calculateAttendanceStats() {
+            let totalPresent = 0;
+            let totalAbsent = 0;
+            let totalSimPresent = 0;
+            let totalSimAbsent = 0;
+
+            const perSubject = {};
+            appState.subjects.forEach(s => {
+                perSubject[s.id] = {
+                    subject: s,
+                    present: 0,
+                    absent: 0,
+                    simPresent: 0,
+                    simAbsent: 0
+                };
+            });
+
+            Object.values(appState.attendance).forEach(dayLessons => {
+                dayLessons.forEach(lesson => {
+                    if (lesson.status === 'unmarked' || lesson.status === 'cancelled') return;
+
+                    const countedSubjectId = lesson.substituteSubjectId || lesson.subjectId;
+                    if (!perSubject[countedSubjectId]) {
+                        perSubject[countedSubjectId] = {
+                            subject: getSubjectById(countedSubjectId),
+                            present: 0,
+                            absent: 0,
+                            simPresent: 0,
+                            simAbsent: 0
+                        };
+                    }
+
+                    const entry = perSubject[countedSubjectId];
+                    if (lesson.status === 'present') {
+                        totalPresent++;
+                        entry.present++;
+                    } else if (lesson.status === 'absent') {
+                        totalAbsent++;
+                        entry.absent++;
+                    } else if (lesson.status === 'sim_present') {
+                        totalSimPresent++;
+                        entry.simPresent++;
+                    } else if (lesson.status === 'sim_absent') {
+                        totalSimAbsent++;
+                        entry.simAbsent++;
+                    }
+                });
+            });
+
+            const currTotal = totalPresent + totalAbsent;
+            const currPct = currTotal > 0 ? (totalPresent / currTotal) * 100 : null;
+
+            const projPresent = totalPresent + totalSimPresent;
+            const projTotal = currTotal + totalSimPresent + totalSimAbsent;
+            const projPct = projTotal > 0 ? (projPresent / projTotal) * 100 : null;
+
+            const overallBuffer = projTotal > 0 ? Math.max(0, (2 * projPresent) - projTotal) : 0;
+
+            return {
+                overall: {
+                    present: totalPresent,
+                    absent: totalAbsent,
+                    currTotal,
+                    currPct,
+                    simPresent: totalSimPresent,
+                    simAbsent: totalSimAbsent,
+                    projPresent,
+                    projTotal,
+                    projPct,
+                    buffer: overallBuffer
+                },
+                subjects: Object.values(perSubject)
+            };
+        }
+
+        function computeWeeklyTrendSeries() {
+            const weekBuckets = {};
+
+            Object.entries(appState.attendance).forEach(([dateStr, lessons]) => {
+                if (!Array.isArray(lessons)) return;
+                const mondayStr = getMondayISO(dateStr);
+                if (!weekBuckets[mondayStr]) {
+                    weekBuckets[mondayStr] = {
+                        mondayStr,
+                        realPresent: 0,
+                        realAbsent: 0,
+                        simPresent: 0,
+                        simAbsent: 0
+                    };
+                }
+                const bucket = weekBuckets[mondayStr];
+                lessons.forEach(l => {
+                    if (l.status === 'present') bucket.realPresent++;
+                    else if (l.status === 'absent') bucket.realAbsent++;
+                    else if (l.status === 'sim_present') bucket.simPresent++;
+                    else if (l.status === 'sim_absent') bucket.simAbsent++;
+                });
+            });
+
+            const sortedMondays = Object.keys(weekBuckets).sort();
+            let cumRealPres = 0;
+            let cumRealTot = 0;
+            let cumSimPres = 0;
+            let cumSimTot = 0;
+            let hasAnySim = false;
+
+            const series = [];
+            sortedMondays.forEach(monStr => {
+                const b = weekBuckets[monStr];
+                const weekActivity = b.realPresent + b.realAbsent + b.simPresent + b.simAbsent;
+                if (weekActivity === 0) return;
+
+                cumRealPres += b.realPresent;
+                cumRealTot += (b.realPresent + b.realAbsent);
+
+                cumSimPres += (b.realPresent + b.simPresent);
+                cumSimTot += (b.realPresent + b.realAbsent + b.simPresent + b.simAbsent);
+
+                if (b.simPresent > 0 || b.simAbsent > 0) hasAnySim = true;
+
+                const monObj = parseDateISO(monStr);
+                const weekNum = getISOWeekNumber(monObj);
+                const shortDate = `${String(monObj.getDate()).padStart(2, '0')}.${String(monObj.getMonth() + 1).padStart(2, '0')}`;
+
+                series.push({
+                    mondayStr: monStr,
+                    label: `T${weekNum} (${shortDate})`,
+                    weekRange: formatWeekRangeLabel(monStr),
+                    realPct: cumRealTot > 0 ? (cumRealPres / cumRealTot) * 100 : null,
+                    projPct: cumSimTot > 0 ? (cumSimPres / cumSimTot) * 100 : null,
+                    hasWeekSim: (b.simPresent + b.simAbsent) > 0,
+                    weekRealPresent: b.realPresent,
+                    weekRealAbsent: b.realAbsent,
+                    weekSimPresent: b.simPresent,
+                    weekSimAbsent: b.simAbsent
+                });
+            });
+
+            return { series, hasAnySim };
+        }
+
+        function renderWeeklyTrendChart() {
+            const container = document.getElementById('attendance-trend-chart-container');
+            if (!container) return;
+
+            const { series, hasAnySim } = computeWeeklyTrendSeries();
+            if (series.length === 0) {
+                container.innerHTML = `
+                    <div class="py-10 px-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20">
+                        <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Brak danych do narysowania wykresu trendu</p>
+                        <p class="text-xs text-slate-400 mt-1">Oznacz obecności lub nieobecności w kalendarzu, aby zobaczyć przebieg frekwencji tydzień po tygodniu.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.25)';
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+
+            const W = 820;
+            const H = 260;
+            const padL = 44;
+            const padR = 24;
+            const padT = 20;
+            const padB = 42;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+
+            const getX = (idx) => {
+                if (series.length === 1) return padL + plotW / 2;
+                return padL + (idx / (series.length - 1)) * plotW;
+            };
+            const getY = (pct) => padT + ((100 - Math.max(0, Math.min(100, pct))) / 100) * plotH;
+
+            // Horizontal Y grid lines (0%, 25%, 50%, 75%, 100%)
+            let yGridHtml = '';
+            [0, 25, 50, 75, 100].forEach(val => {
+                const y = getY(val);
+                const isFifty = val === 50;
+                yGridHtml += `
+                    <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}"
+                          stroke="${isFifty ? '#f43f5e' : gridColor}"
+                          stroke-width="${isFifty ? '1.5' : '1'}"
+                          ${isFifty ? 'stroke-dasharray="5 4"' : ''} />
+                    <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="10"
+                          font-weight="${isFifty ? '700' : '500'}"
+                          fill="${isFifty ? '#f43f5e' : textColor}">${val}%</text>
+                `;
+            });
+
+            // Build Real line points & Projected line points
+            const realPoints = [];
+            const projPoints = [];
+            series.forEach((pt, idx) => {
+                const x = getX(idx);
+                if (pt.realPct !== null) realPoints.push({ x, y: getY(pt.realPct), pt, idx });
+                if (pt.projPct !== null) projPoints.push({ x, y: getY(pt.projPct), pt, idx });
+            });
+
+            const buildSmoothPath = (pts) => {
+                if (pts.length === 0) return '';
+                if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+                let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const p0 = pts[i];
+                    const p1 = pts[i + 1];
+                    const cx = (p0.x + p1.x) / 2;
+                    d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+                }
+                return d;
+            };
+
+            const realPath = buildSmoothPath(realPoints);
+            const projPath = buildSmoothPath(projPoints);
+
+            // Area under projected/real curve
+            const primaryPts = projPoints.length > 0 ? projPoints : realPoints;
+            let areaHtml = '';
+            if (primaryPts.length >= 2) {
+                const areaD = `${buildSmoothPath(primaryPts)} L ${primaryPts[primaryPts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${primaryPts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+                areaHtml = `<path d="${areaD}" fill="url(#trendAreaGrad)" />`;
+            }
+
+            // X labels (avoid crowding if many weeks)
+            const labelStep = Math.max(1, Math.ceil(series.length / 8));
+            let xLabelsHtml = '';
+            series.forEach((pt, idx) => {
+                if (idx % labelStep === 0 || idx === series.length - 1) {
+                    const x = getX(idx);
+                    xLabelsHtml += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="10" fill="${textColor}">${pt.label}</text>`;
+                }
+            });
+
+            // Dots for Projected (purple) & Real (emerald)
+            const projDotsHtml = hasAnySim ? projPoints.map(({ x, y, pt }) => `
+                <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"
+                        fill="#a855f7" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2"
+                        class="chart-point-dot"
+                        onmouseenter="showChartTooltip(event, '${pt.weekRange}', ${pt.realPct !== null ? pt.realPct.toFixed(2) : 'null'}, ${pt.projPct !== null ? pt.projPct.toFixed(2) : 'null'}, ${pt.weekRealPresent}, ${pt.weekRealAbsent}, ${pt.weekSimPresent}, ${pt.weekSimAbsent})"
+                        onmouseleave="hideChartTooltip()">
+                </circle>
+            `).join('') : '';
+
+            const realDotsHtml = realPoints.map(({ x, y, pt }) => `
+                <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"
+                        fill="#10b981" stroke="${isDark ? '#0f172a' : '#ffffff'}" stroke-width="2"
+                        class="chart-point-dot"
+                        onmouseenter="showChartTooltip(event, '${pt.weekRange}', ${pt.realPct !== null ? pt.realPct.toFixed(2) : 'null'}, ${pt.projPct !== null ? pt.projPct.toFixed(2) : 'null'}, ${pt.weekRealPresent}, ${pt.weekRealAbsent}, ${pt.weekSimPresent}, ${pt.weekSimAbsent})"
+                        onmouseleave="hideChartTooltip()">
+                </circle>
+            `).join('');
+
+            container.innerHTML = `
+                <div class="relative w-full overflow-x-auto">
+                    <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[540px] h-auto select-none">
+                        <defs>
+                            <linearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#6366f1" stop-opacity="${isDark ? '0.24' : '0.16'}" />
+                                <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0" />
+                            </linearGradient>
+                        </defs>
+                        ${yGridHtml}
+                        ${areaHtml}
+                        ${hasAnySim && projPath ? `<path d="${projPath}" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-dasharray="6 4" stroke-linecap="round" />` : ''}
+                        ${realPath ? `<path d="${realPath}" fill="none" stroke="#10b981" stroke-width="2.75" stroke-linecap="round" />` : ''}
+                        ${xLabelsHtml}
+                        ${projDotsHtml}
+                        ${realDotsHtml}
+                    </svg>
+                    <div id="trend-chart-tooltip" class="hidden fixed z-50 pointer-events-none px-3 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs shadow-xl border border-slate-700/80 backdrop-blur-xs"></div>
+                </div>
+            `;
+        }
+
+        function showChartTooltip(e, weekRange, realPct, projPct, rPres, rAbs, sPres, sAbs) {
+            const tip = document.getElementById('trend-chart-tooltip');
+            if (!tip) return;
+
+            let lines = [`<div class="font-bold text-indigo-300 mb-1">${weekRange}</div>`];
+            if (realPct !== null) {
+                lines.push(`<div>Rzeczywista: <strong class="text-emerald-400">${realPct.toFixed(2)}%</strong> <span class="text-slate-400">(+${rPres} / -${rAbs})</span></div>`);
+            }
+            if (projPct !== null && (sPres > 0 || sAbs > 0 || realPct === null)) {
+                lines.push(`<div>Z symulacją: <strong class="text-purple-300">${projPct.toFixed(2)}%</strong> <span class="text-slate-400">(sym: +${sPres} / -${sAbs})</span></div>`);
+            }
+            tip.innerHTML = lines.join('');
+            tip.classList.remove('hidden');
+
+            const offsetX = 14;
+            const offsetY = 14;
+            tip.style.left = `${Math.min(window.innerWidth - 220, e.clientX + offsetX)}px`;
+            tip.style.top = `${Math.max(10, e.clientY - 65 - offsetY)}px`;
+        }
+
+        function hideChartTooltip() {
+            const tip = document.getElementById('trend-chart-tooltip');
+            if (tip) tip.classList.add('hidden');
+        }
+
+        function updateGlobalHeaderStats() {
+            const stats = calculateAttendanceStats();
+            const currEl = document.getElementById('header-curr-pct');
+            const projEl = document.getElementById('header-proj-pct');
+            const simBadge = document.getElementById('sim-badge-count');
+
+            currEl.textContent = stats.overall.currPct !== null ? `${stats.overall.currPct.toFixed(2)}%` : '—';
+            projEl.textContent = stats.overall.projPct !== null ? `${stats.overall.projPct.toFixed(2)}%` : '—';
+
+            const totalSimCount = stats.overall.simPresent + stats.overall.simAbsent;
+            if (totalSimCount > 0) {
+                simBadge.textContent = totalSimCount;
+                simBadge.classList.remove('hidden');
+            } else {
+                simBadge.classList.add('hidden');
+            }
+        }
+
+        function renderStatsAndSimulator() {
+            const stats = calculateAttendanceStats();
+            const ov = stats.overall;
+
+            // KPI 1: Current
+            const currPctEl = document.getElementById('kpi-current-pct');
+            const currFracEl = document.getElementById('kpi-current-fraction');
+            const currBarEl = document.getElementById('kpi-current-bar');
+
+            if (ov.currPct !== null) {
+                currPctEl.textContent = `${ov.currPct.toFixed(2)}%`;
+                currFracEl.textContent = `(${ov.present} / ${ov.currTotal} lekcji)`;
+                currBarEl.style.width = `${Math.min(100, ov.currPct)}%`;
+                currBarEl.className = `h-2 rounded-full transition-all duration-500 ${ov.currPct < 50 ? 'bg-rose-500' : (ov.currPct < 65 ? 'bg-amber-500' : 'bg-emerald-500')}`;
+            } else {
+                currPctEl.textContent = 'Brak danych';
+                currFracEl.textContent = '(0 lekcji)';
+                currBarEl.style.width = '0%';
+            }
+
+            // KPI 2: Projected
+            const projPctEl = document.getElementById('kpi-projected-pct');
+            const deltaBadgeEl = document.getElementById('kpi-delta-badge');
+            const simSumEl = document.getElementById('kpi-sim-summary');
+
+            if (ov.projPct !== null) {
+                projPctEl.textContent = `${ov.projPct.toFixed(2)}%`;
+                
+                if (ov.currPct !== null) {
+                    const diff = ov.projPct - ov.currPct;
+                    if (Math.abs(diff) < 0.005) {
+                        deltaBadgeEl.textContent = 'Bez zmian';
+                        deltaBadgeEl.className = 'px-2 py-0.5 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                    } else if (diff < 0) {
+                        deltaBadgeEl.textContent = `${diff.toFixed(2)} p.p.`;
+                        deltaBadgeEl.className = 'px-2 py-0.5 rounded-lg text-xs font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300';
+                    } else {
+                        deltaBadgeEl.textContent = `+${diff.toFixed(2)} p.p.`;
+                        deltaBadgeEl.className = 'px-2 py-0.5 rounded-lg text-xs font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300';
+                    }
+                } else {
+                    deltaBadgeEl.textContent = 'Tylko symulacja';
+                    deltaBadgeEl.className = 'px-2 py-0.5 rounded-lg text-xs font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300';
+                }
+            } else {
+                projPctEl.textContent = 'Brak danych';
+                deltaBadgeEl.textContent = '0.00 p.p.';
+            }
+
+            if (ov.simAbsent > 0 || ov.simPresent > 0) {
+                simSumEl.innerHTML = `Symulacja: <strong class="text-purple-600 dark:text-purple-400">-${ov.simAbsent} nieob.</strong> / <strong class="text-sky-600 dark:text-sky-400">+${ov.simPresent} obec.</strong>`;
+            } else {
+                simSumEl.textContent = 'Brak aktywnych lekcji w symulacji';
+            }
+
+            // KPI 3: Buffer
+            const bufCountEl = document.getElementById('kpi-buffer-count');
+            const bufDescEl = document.getElementById('kpi-buffer-desc');
+            bufCountEl.textContent = ov.buffer;
+            if (ov.projPct !== null && ov.projPct < 50) {
+                const needed = (ov.projTotal - 2 * ov.projPresent);
+                bufCountEl.className = 'text-3xl font-extrabold text-rose-600 dark:text-rose-400';
+                bufDescEl.textContent = `Jesteś poniżej 50%! Musisz być obecny na min. ${needed} kolejnych lekcjach.`;
+            } else {
+                bufCountEl.className = 'text-3xl font-extrabold text-slate-900 dark:text-white';
+                bufDescEl.textContent = 'Tyle lekcji możesz jeszcze opuścić bez spadku poniżej 50%.';
+            }
+
+            // Warning Banner Check
+            const warningBanner = document.getElementById('threshold-warning-banner');
+            const warningText = document.getElementById('threshold-warning-text');
+            const dangerSubjects = [];
+
+            stats.subjects.forEach(item => {
+                const pTot = item.present + item.absent + item.simPresent + item.simAbsent;
+                const pPres = item.present + item.simPresent;
+                if (pTot > 0 && (pPres / pTot) * 100 < 50) {
+                    dangerSubjects.push(item.subject.name);
+                }
+            });
+
+            if ((ov.projPct !== null && ov.projPct < 50) || dangerSubjects.length > 0) {
+                warningBanner.classList.remove('hidden');
+                if (dangerSubjects.length > 0) {
+                    warningText.textContent = `Przedmioty z prognozowaną frekwencją poniżej 50%: ${dangerSubjects.join(', ')}.`;
+                } else {
+                    warningText.textContent = `Twoja ogólna przewidywana frekwencja (${ov.projPct.toFixed(2)}%) spada poniżej 50%!`;
+                }
+            } else {
+                warningBanner.classList.add('hidden');
+            }
+
+            // Search & Sort enriched subjects
+            const searchQuery = (document.getElementById('stats-search-input')?.value || '').trim().toLowerCase();
+            const sortBy = document.getElementById('stats-sort-select')?.value || 'name_asc';
+
+            const enrichedSubjects = stats.subjects
+                .map(item => {
+                    const cTot = item.present + item.absent;
+                    const cPct = cTot > 0 ? (item.present / cTot) * 100 : null;
+
+                    const pPres = item.present + item.simPresent;
+                    const pTot = cTot + item.simPresent + item.simAbsent;
+                    const pPct = pTot > 0 ? (pPres / pTot) * 100 : null;
+
+                    const buffer = pTot > 0 ? Math.max(0, (2 * pPres) - pTot) : 0;
+                    const netBuffer = pTot > 0 ? ((2 * pPres) - pTot) : -999999;
+                    const isDanger = pPct !== null && pPct < 50;
+
+                    return {
+                        ...item,
+                        cTot,
+                        cPct,
+                        pPres,
+                        pTot,
+                        pPct,
+                        buffer,
+                        netBuffer,
+                        isDanger
+                    };
+                })
+                .filter(item => !searchQuery || item.subject.name.toLowerCase().includes(searchQuery))
+                .sort((a, b) => {
+                    switch (sortBy) {
+                        case 'name_desc':
+                            return b.subject.name.localeCompare(a.subject.name, 'pl');
+                        case 'curr_desc':
+                            return (b.cPct ?? -1) - (a.cPct ?? -1);
+                        case 'curr_asc':
+                            return (a.cPct ?? 101) - (b.cPct ?? 101);
+                        case 'proj_desc':
+                            return (b.pPct ?? -1) - (a.pPct ?? -1);
+                        case 'proj_asc':
+                            return (a.pPct ?? 101) - (b.pPct ?? 101);
+                        case 'buffer_desc':
+                            return b.netBuffer - a.netBuffer;
+                        case 'buffer_asc':
+                            return a.netBuffer - b.netBuffer;
+                        case 'name_asc':
+                        default:
+                            return a.subject.name.localeCompare(b.subject.name, 'pl');
+                    }
+                });
+
+            const tbody = document.getElementById('subjects-stats-tbody');
+            if (enrichedSubjects.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                            Brak przedmiotów spełniających kryteria wyszukiwania.
+                        </td>
+                    </tr>
+                `;
+            } else {
+                tbody.innerHTML = enrichedSubjects.map(item => {
+                    let deltaHtml = '<span class="text-slate-400 text-xs">—</span>';
+                    if (item.simAbsent > 0 || item.simPresent > 0) {
+                        const parts = [];
+                        if (item.simAbsent > 0) parts.push(`<span class="text-purple-600 dark:text-purple-400 font-semibold">-${item.simAbsent}</span>`);
+                        if (item.simPresent > 0) parts.push(`<span class="text-sky-600 dark:text-sky-400 font-semibold">+${item.simPresent}</span>`);
+                        deltaHtml = `<div class="text-xs flex items-center justify-center gap-1.5">${parts.join(' / ')}</div>`;
+                    }
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition ${item.isDanger ? 'bg-rose-50/40 dark:bg-rose-950/20' : ''}">
+                            <td class="py-3.5 px-4">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.subject.color}"></span>
+                                    <span class="font-semibold text-slate-900 dark:text-slate-100">${item.subject.name}</span>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 text-center text-xs font-medium text-slate-600 dark:text-slate-300">
+                                ${item.present} / ${item.cTot}
+                            </td>
+                            <td class="py-3.5 px-4">
+                                ${item.cPct !== null ? `
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-bold text-xs ${item.cPct < 50 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'} w-14">${item.cPct.toFixed(2)}%</span>
+                                        <div class="w-16 bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 hidden sm:block">
+                                            <div class="${item.cPct < 50 ? 'bg-rose-500' : 'bg-emerald-500'} h-1.5 rounded-full" style="width: ${Math.min(100, item.cPct)}%"></div>
+                                        </div>
+                                    </div>
+                                ` : '<span class="text-xs text-slate-400">Brak</span>'}
+                            </td>
+                            <td class="py-3.5 px-4 text-center">
+                                ${deltaHtml}
+                            </td>
+                            <td class="py-3.5 px-4">
+                                ${item.pPct !== null ? `
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-extrabold text-xs ${item.isDanger ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'} w-14">${item.pPct.toFixed(2)}%</span>
+                                        ${item.isDanger ? '<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300">&lt;50%</span>' : ''}
+                                    </div>
+                                ` : '<span class="text-xs text-slate-400">Brak</span>'}
+                            </td>
+                            <td class="py-3.5 px-4 text-right">
+                                ${item.pTot > 0 ? (
+                                    item.isDanger 
+                                    ? `<span class="text-xs font-bold text-rose-600 dark:text-rose-400">Brakuje ${item.pTot - 2 * item.pPres} obec.</span>`
+                                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold ${item.buffer <= 1 ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'}">${item.buffer} lekcji</span>`
+                                ) : '<span class="text-xs text-slate-400">—</span>'}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            renderWeeklyTrendChart();
+        }
+
+        // =========================================================================
+        // 7. QUICK RANGE "WHAT-IF" SIMULATOR
+        // =========================================================================
+        function getRangeSimulationImpact() {
+            const fromStr = document.getElementById('sim-date-from').value;
+            const toStr = document.getElementById('sim-date-to').value;
+            const mode = document.getElementById('sim-range-mode').value;
+
+            if (!fromStr || !toStr || fromStr > toStr) {
+                return { valid: false, error: 'Wybierz poprawny zakres dat (data „od” nie może być późniejsza niż „do”).' };
+            }
+
+            const start = parseDateISO(fromStr);
+            const end = parseDateISO(toStr);
+            
+            const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24));
+            if (diffDays > 90) {
+                return { valid: false, error: 'Maksymalny zakres jednorazowej symulacji to 90 dni.' };
+            }
+
+            let affectedLessonsCount = 0;
+            let schoolDaysCount = 0;
+            const dateList = [];
+
+            const cursor = new Date(start);
+            while (cursor <= end) {
+                const dStr = formatDateISO(cursor);
+                const dayLessons = getOrCreateDayLessons(dStr, false);
+                const activeLessons = dayLessons.filter(l => l.status !== 'cancelled');
+                
+                if (activeLessons.length > 0) {
+                    schoolDaysCount++;
+                    affectedLessonsCount += activeLessons.length;
+                    dateList.push(dStr);
+                }
+                cursor.setDate(cursor.getDate() + 1);
+            }
+
+            const currentStats = calculateAttendanceStats().overall;
+            let hypoPresent = currentStats.projPresent;
+            let hypoTotal = currentStats.projTotal;
+
+            dateList.forEach(dStr => {
+                const existing = appState.attendance[dStr] || [];
+                existing.forEach(l => {
+                    if (l.status === 'present') { hypoPresent--; hypoTotal--; }
+                    else if (l.status === 'absent') { hypoTotal--; }
+                    else if (l.status === 'sim_present') { hypoPresent--; hypoTotal--; }
+                    else if (l.status === 'sim_absent') { hypoTotal--; }
+                });
+            });
+
+            if (mode === 'sim_present') {
+                hypoPresent += affectedLessonsCount;
+                hypoTotal += affectedLessonsCount;
+            } else {
+                hypoTotal += affectedLessonsCount;
+            }
+
+            const hypoPct = hypoTotal > 0 ? (hypoPresent / hypoTotal) * 100 : null;
+
+            return {
+                valid: true,
+                dateList,
+                schoolDaysCount,
+                affectedLessonsCount,
+                mode,
+                hypoPct
+            };
+        }
+
+        function previewRangeSimulation() {
+            const previewEl = document.getElementById('sim-range-preview');
+            const impact = getRangeSimulationImpact();
+
+            if (!impact.valid) {
+                previewEl.innerHTML = `<span class="text-rose-600 dark:text-rose-400 font-medium">${impact.error}</span>`;
+                return;
+            }
+
+            if (impact.affectedLessonsCount === 0) {
+                previewEl.innerHTML = `<span class="text-slate-500">W wybranym okresie nie ma żadnych zaplanowanych lekcji (weekend lub pusty plan lekcji).</span>`;
+                return;
+            }
+
+            const actionText = impact.mode === 'sim_absent' ? 'nieobecności' : 'obecności';
+            const pctDisplay = impact.hypoPct !== null ? `<strong class="${impact.hypoPct < 50 ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}">${impact.hypoPct.toFixed(2)}%</strong>` : '—';
+
+            previewEl.innerHTML = `
+                <div>
+                    Zakres obejmuje <strong>${impact.schoolDaysCount} dni szkolnych</strong> (łącznie <strong>${impact.affectedLessonsCount} lekcji</strong>).
+                </div>
+                <div>
+                    Prognozowana frekwencja ogólna po zastosowaniu ${actionText}: ${pctDisplay}
+                </div>
+            `;
+        }
+
+        function applyRangeSimulation() {
+            const impact = getRangeSimulationImpact();
+            if (!impact.valid) {
+                showToast(impact.error, 'error');
+                return;
+            }
+            if (impact.affectedLessonsCount === 0) {
+                showToast('Brak lekcji w wybranym zakresie dat.', 'info');
+                return;
+            }
+
+            impact.dateList.forEach(dStr => {
+                const lessons = getOrCreateDayLessons(dStr, true);
+                lessons.forEach(l => {
+                    if (l.status !== 'cancelled') {
+                        l.status = impact.mode;
+                    }
+                });
+                appState.attendance[dStr] = lessons;
+            });
+
+            saveToStorage();
+            renderAll();
+            showToast(`Zastosowano symulację dla ${impact.affectedLessonsCount} lekcji!`, 'success');
+        }
+
+        function clearAllSimulations() {
+            let cleared = 0;
+            Object.keys(appState.attendance).forEach(dStr => {
+                appState.attendance[dStr].forEach(l => {
+                    if (l.status === 'sim_absent' || l.status === 'sim_present') {
+                        l.status = 'unmarked';
+                        cleared++;
+                    }
+                });
+            });
+            saveToStorage();
+            renderAll();
+            previewRangeSimulation();
+            showToast(cleared > 0 ? `Wyczyszczono ${cleared} symulowanych lekcji.` : 'Brak aktywnych symulacji do wyczyszczenia.', 'info');
+        }
+
+        // =========================================================================
+        // 8. TIMETABLE DRAG & DROP, APPROVAL & SUBJECTS SETUP
+        // =========================================================================
+        function initTimetableDraftForWeek(mondayStr, force = false) {
+            if (!force && timetableDraftWeekStr === mondayStr && timetableDraft) {
+                return;
+            }
+            const source = (appState.weeklyTimetables && appState.weeklyTimetables[mondayStr])
+                || appState.baseTimetable
+                || DEFAULT_TIMETABLE;
+            timetableDraft = JSON.parse(JSON.stringify(source));
+            timetableDraftWeekStr = mondayStr;
+            timetableDraftDirty = false;
+        }
+
+        function handleTimetableDragStart(e, dayNum, slotIndex) {
+            draggedTimetableItem = { fromDay: dayNum, fromIndex: slotIndex };
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', JSON.stringify(draggedTimetableItem));
+            requestAnimationFrame(() => {
+                e.target.classList.add('tt-slot-dragging');
+            });
+        }
+
+        function handleTimetableDragEnd(e) {
+            e.target.classList.remove('tt-slot-dragging');
+            document.querySelectorAll('.tt-drop-target-active').forEach(el => {
+                el.classList.remove('tt-drop-target-active');
+            });
+            draggedTimetableItem = null;
+        }
+
+        function handleTimetableDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const target = e.currentTarget;
+            if (!target.classList.contains('tt-drop-target-active')) {
+                target.classList.add('tt-drop-target-active');
+            }
+        }
+
+        function handleTimetableDragLeave(e) {
+            e.currentTarget.classList.remove('tt-drop-target-active');
+        }
+
+        function handleTimetableDropOnSlot(e, toDay, toIndex) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.currentTarget.classList.remove('tt-drop-target-active');
+
+            if (!draggedTimetableItem || !timetableDraft) return;
+            const { fromDay, fromIndex } = draggedTimetableItem;
+
+            if (fromDay === toDay && fromIndex === toIndex) return;
+
+            const sourceList = timetableDraft[fromDay] || [];
+            if (fromIndex < 0 || fromIndex >= sourceList.length) return;
+
+            const [movedSubjectId] = sourceList.splice(fromIndex, 1);
+            if (!timetableDraft[toDay]) timetableDraft[toDay] = [];
+            const targetList = timetableDraft[toDay];
+
+            let insertAt = toIndex;
+            if (fromDay === toDay && fromIndex < toIndex) {
+                insertAt = Math.max(0, toIndex);
+            }
+            insertAt = Math.min(insertAt, targetList.length);
+            targetList.splice(insertAt, 0, movedSubjectId);
+
+            draggedTimetableItem = null;
+            timetableDraftDirty = true;
+            renderTimetableAndSubjects();
+        }
+
+        function handleTimetableDropOnDay(e, toDay) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('tt-drop-target-active');
+
+            if (!draggedTimetableItem || !timetableDraft) return;
+            const { fromDay, fromIndex } = draggedTimetableItem;
+
+            const sourceList = timetableDraft[fromDay] || [];
+            if (fromIndex < 0 || fromIndex >= sourceList.length) return;
+
+            const [movedSubjectId] = sourceList.splice(fromIndex, 1);
+            if (!timetableDraft[toDay]) timetableDraft[toDay] = [];
+            timetableDraft[toDay].push(movedSubjectId);
+
+            draggedTimetableItem = null;
+            timetableDraftDirty = true;
+            renderTimetableAndSubjects();
+        }
+
+        function renderTimetableAndSubjects() {
+            if (timetableDraftWeekStr !== selectedTimetableMondayStr || !timetableDraft) {
+                initTimetableDraftForWeek(selectedTimetableMondayStr, false);
+            }
+
+            // Subjects list (below timetable) with Randomize Color, Edit (Name + Color) & Delete buttons
+            const subListEl = document.getElementById('subjects-manage-list');
+            subListEl.innerHTML = appState.subjects.map(sub => `
+                <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-indigo-300 dark:hover:border-indigo-700/70 gap-2 transition">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span class="w-4 h-4 rounded-full shrink-0 border border-black/10 dark:border-white/15 shadow-2xs" style="background-color: ${sub.color}"></span>
+                        <span class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 tt-line-clamp-2" title="${sub.name}">${sub.name}</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" onclick="randomizeSingleSubjectColor('${sub.id}')" class="text-slate-500 hover:text-purple-600 dark:text-slate-400 dark:hover:text-purple-400 p-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-950/40 transition" title="Losuj kolor dla tego przedmiotu">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        </button>
+                        <button type="button" onclick="openEditSubjectModal('${sub.id}')" class="text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 p-1.5 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition" title="Edytuj nazwę i kolor przedmiotu">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        </button>
+                        <button type="button" onclick="deleteSubject('${sub.id}')" class="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="Usuń przedmiot">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            const monObj = parseDateISO(selectedTimetableMondayStr);
+            const weekNum = getISOWeekNumber(monObj);
+            const isCurrentWeek = selectedTimetableMondayStr === getMondayISO(TODAY_STR);
+            const hasCustomSchedule = Boolean(appState.weeklyTimetables[selectedTimetableMondayStr]);
+
+            document.getElementById('tt-week-range-label').textContent = formatWeekRangeLabel(selectedTimetableMondayStr);
+            document.getElementById('tt-week-number-badge').textContent = isCurrentWeek ? `Tydzień ${weekNum} (Bieżący)` : `Tydzień ${weekNum}`;
+            document.getElementById('tt-week-status-label').textContent = hasCustomSchedule
+                ? '✓ Zapisano indywidualny plan dla tego tygodnia'
+                : 'Korzystasz z planu bazowego — po zatwierdzeniu zapisze się dla tego tygodnia';
+
+            const unsavedIndicator = document.getElementById('tt-unsaved-indicator');
+            if (timetableDraftDirty) {
+                unsavedIndicator.textContent = '● Masz niezatwierdzone zmiany w planie:';
+                unsavedIndicator.className = 'font-bold text-amber-700 dark:text-amber-300';
+            } else {
+                unsavedIndicator.textContent = 'Plan w trybie roboczym:';
+                unsavedIndicator.className = 'font-bold text-slate-700 dark:text-slate-200';
+            }
+
+            const daysConfig = [
+                { dayNum: 1, name: 'Poniedziałek', offset: 0 },
+                { dayNum: 2, name: 'Wtorek', offset: 1 },
+                { dayNum: 3, name: 'Środa', offset: 2 },
+                { dayNum: 4, name: 'Czwartek', offset: 3 },
+                { dayNum: 5, name: 'Piątek', offset: 4 }
+            ];
+            const subjectOptionsHtml = appState.subjects.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            const gridEl = document.getElementById('weekly-timetable-grid');
+
+            gridEl.innerHTML = daysConfig.map(day => {
+                const dayDateObj = new Date(monObj);
+                dayDateObj.setDate(dayDateObj.getDate() + day.offset);
+                const dayDateShort = `${String(dayDateObj.getDate()).padStart(2, '0')}.${String(dayDateObj.getMonth() + 1).padStart(2, '0')}`;
+                const slots = timetableDraft[day.dayNum] || [];
+
+                const slotsHtml = slots.map((subId, idx) => {
+                    const subj = getSubjectById(subId);
+                    return `
+                        <div draggable="true"
+                             ondragstart="handleTimetableDragStart(event, ${day.dayNum}, ${idx})"
+                             ondragend="handleTimetableDragEnd(event)"
+                             ondragover="handleTimetableDragOver(event)"
+                             ondragleave="handleTimetableDragLeave(event)"
+                             ondrop="handleTimetableDropOnSlot(event, ${day.dayNum}, ${idx})"
+                             title="Chwyć i przeciągnij, aby zmienić kolejność lub przenieść na inny dzień (${subj.name})"
+                             class="group flex items-start justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 hover:border-indigo-400 dark:hover:border-indigo-500 shadow-xs cursor-grab active:cursor-grabbing select-none transition">
+                            <div class="flex items-start gap-2 min-w-0 flex-1">
+                                <span class="text-slate-400 group-hover:text-indigo-500 mt-0.5 shrink-0" aria-hidden="true">⋮⋮</span>
+                                <span class="text-xs font-bold text-slate-400 w-4 mt-0.5 shrink-0">${idx + 1}.</span>
+                                <span class="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style="background-color: ${subj.color}"></span>
+                                <span class="text-xs sm:text-[13px] font-semibold text-slate-800 dark:text-slate-100 leading-snug tt-line-clamp-2 flex-1">${subj.name}</span>
+                            </div>
+                            <button type="button" onclick="removeTimetableSlot(${day.dayNum}, ${idx})" class="text-slate-400 hover:text-rose-500 p-1 rounded transition shrink-0" title="Usuń lekcję">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>`;
+                }).join('');
+
+                return `
+                    <div ondragover="handleTimetableDragOver(event)"
+                         ondragleave="handleTimetableDragLeave(event)"
+                         ondrop="handleTimetableDropOnDay(event, ${day.dayNum})"
+                         class="rounded-2xl bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 p-3.5 flex flex-col min-h-[320px] transition">
+                        <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/70 dark:border-slate-700/70">
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-800 dark:text-slate-100">${day.name}</h4>
+                                <span class="text-[11px] text-slate-400">${dayDateShort}</span>
+                            </div>
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">${slots.length} lek.</span>
+                        </div>
+                        <div class="space-y-2 flex-1 mb-3">${slotsHtml || '<p class="text-xs text-slate-400 text-center py-8 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Przeciągnij tu lekcję lub dodaj poniżej</p>'}</div>
+                        <div class="mt-auto pt-2.5 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-col gap-1.5">
+                            <select id="tt-select-${day.dayNum}" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">${subjectOptionsHtml}</select>
+                            <button type="button" onclick="addTimetableSlot(${day.dayNum})" class="btn-sheen w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">+ Dodaj lekcję</button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function setRandomNewSubjectColor() {
+            const colorInput = document.getElementById('new-subject-color');
+            if (colorInput) {
+                colorInput.value = generateDistinctHexColor(colorInput.value);
+            }
+        }
+
+        function randomizeSingleSubjectColor(subId) {
+            const sub = appState.subjects.find(s => s.id === subId);
+            if (!sub) return;
+            sub.color = generateDistinctHexColor(sub.color);
+            saveToStorage();
+            renderTimetableAndSubjects();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            showToast(`Wylosowano nowy kolor dla: ${sub.name}`, 'success');
+        }
+
+        function randomizeAllSubjectColors() {
+            const shuffled = [...CURATED_PALETTE].sort(() => Math.random() - 0.5);
+            appState.subjects.forEach((sub, idx) => {
+                if (idx < shuffled.length) {
+                    sub.color = shuffled[idx];
+                } else {
+                    sub.color = generateDistinctHexColor(sub.color);
+                }
+            });
+            saveToStorage();
+            renderTimetableAndSubjects();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            showToast('Wylosowano nowe kolory dla wszystkich przedmiotów!', 'success');
+        }
+
+        function openEditSubjectModal(subId) {
+            const sub = appState.subjects.find(s => s.id === subId);
+            if (!sub) return;
+
+            document.getElementById('edit-subject-id').value = sub.id;
+            document.getElementById('edit-subject-name').value = sub.name;
+            document.getElementById('edit-subject-color').value = sub.color;
+
+            const overlay = document.getElementById('edit-subject-overlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function closeEditSubjectModal() {
+            const overlay = document.getElementById('edit-subject-overlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        function setRandomColorInEditModal() {
+            const colorInput = document.getElementById('edit-subject-color');
+            if (colorInput) {
+                colorInput.value = generateDistinctHexColor(colorInput.value);
+            }
+        }
+
+        function saveEditedSubject(e) {
+            e.preventDefault();
+            const subId = document.getElementById('edit-subject-id').value;
+            const newName = document.getElementById('edit-subject-name').value.trim();
+            const newColor = document.getElementById('edit-subject-color').value;
+
+            if (!newName) return;
+
+            const sub = appState.subjects.find(s => s.id === subId);
+            if (sub) {
+                sub.name = newName;
+                sub.color = newColor;
+                saveToStorage();
+                renderAll();
+                showToast(`Zaktualizowano przedmiot: ${newName}`, 'success');
+            }
+            closeEditSubjectModal();
+        }
+
+        function changeTimetableWeek(deltaWeeks) {
+            const monday = parseDateISO(selectedTimetableMondayStr);
+            monday.setDate(monday.getDate() + deltaWeeks * 7);
+            selectedTimetableMondayStr = formatDateISO(monday);
+            initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+            renderTimetableAndSubjects();
+        }
+
+        function goToCurrentTimetableWeek() {
+            selectedTimetableMondayStr = getMondayISO(TODAY_STR);
+            initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+            renderTimetableAndSubjects();
+        }
+
+        function copyPreviousWeekTimetable() {
+            if (!timetableDraft) initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+            const previousMonday = parseDateISO(selectedTimetableMondayStr);
+            previousMonday.setDate(previousMonday.getDate() - 7);
+            const previousKey = formatDateISO(previousMonday);
+            const source = appState.weeklyTimetables[previousKey] || appState.baseTimetable || DEFAULT_TIMETABLE;
+            timetableDraft = JSON.parse(JSON.stringify(source));
+            timetableDraftDirty = true;
+            renderTimetableAndSubjects();
+            showToast('Skopiowano plan z poprzedniego tygodnia do wersji roboczej. Kliknij „Zatwierdź plan”, aby zapisać.', 'info');
+        }
+
+        function discardTimetableDraft() {
+            initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+            renderTimetableAndSubjects();
+            showToast('Odrzucono niezatwierdzone zmiany w planie.', 'info');
+        }
+
+        function confirmAndApplyTimetable() {
+            if (!timetableDraft) return;
+
+            const weekScheduleCopy = JSON.parse(JSON.stringify(timetableDraft));
+            appState.weeklyTimetables[selectedTimetableMondayStr] = weekScheduleCopy;
+
+            const monObj = parseDateISO(selectedTimetableMondayStr);
+            for (let dayNum = 1; dayNum <= 5; dayNum++) {
+                const dObj = new Date(monObj);
+                dObj.setDate(dObj.getDate() + (dayNum - 1));
+                const dStr = formatDateISO(dObj);
+                const subjectIds = weekScheduleCopy[dayNum] || [];
+                appState.attendance[dStr] = buildLessonsFromSubjectList(dStr, subjectIds);
+            }
+
+            timetableDraftDirty = false;
+            saveToStorage();
+            renderAll();
+            showToast('Zatwierdzono plan lekcji i nadpisano dane w kalendarzu dla tego tygodnia!', 'success');
+        }
+
+        function addNewSubject(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('new-subject-name');
+            const colorInput = document.getElementById('new-subject-color');
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            appState.subjects.push({
+                id: 'sub_' + Date.now(),
+                name,
+                color: colorInput.value
+            });
+
+            nameInput.value = '';
+            colorInput.value = generateDistinctHexColor(colorInput.value);
+            saveToStorage();
+            renderTimetableAndSubjects();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            showToast(`Dodano przedmiot: ${name}`, 'success');
+        }
+
+        function deleteSubject(subId) {
+            if (appState.subjects.length <= 1) {
+                showToast('Musisz mieć przynajmniej jeden przedmiot.', 'error');
+                return;
+            }
+            appState.subjects = appState.subjects.filter(s => s.id !== subId);
+            Object.keys(appState.baseTimetable).forEach(day => {
+                appState.baseTimetable[day] = appState.baseTimetable[day].filter(id => id !== subId);
+            });
+            Object.keys(appState.weeklyTimetables).forEach(week => {
+                Object.keys(appState.weeklyTimetables[week]).forEach(day => {
+                    appState.weeklyTimetables[week][day] = appState.weeklyTimetables[week][day].filter(id => id !== subId);
+                });
+            });
+            if (timetableDraft) {
+                Object.keys(timetableDraft).forEach(day => {
+                    timetableDraft[day] = timetableDraft[day].filter(id => id !== subId);
+                });
+            }
+            saveToStorage();
+            renderTimetableAndSubjects();
+            renderDailyPanel();
+            renderStatsAndSimulator();
+            showToast('Usunięto przedmiot.', 'info');
+        }
+
+        function addTimetableSlot(dayNum) {
+            if (!timetableDraft) initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+            const select = document.getElementById(`tt-select-${dayNum}`);
+            if (!select || !select.value) return;
+            if (!timetableDraft[dayNum]) timetableDraft[dayNum] = [];
+            timetableDraft[dayNum].push(select.value);
+            timetableDraftDirty = true;
+            renderTimetableAndSubjects();
+        }
+
+        function removeTimetableSlot(dayNum, slotIndex) {
+            if (!timetableDraft || !timetableDraft[dayNum]) return;
+            timetableDraft[dayNum].splice(slotIndex, 1);
+            timetableDraftDirty = true;
+            renderTimetableAndSubjects();
+        }
+
+        // =========================================================================
+        // 9. EXPORT, IMPORT & RESET
+        // =========================================================================
+        function exportDataJSON() {
+            document.getElementById('data-menu-dropdown').classList.add('hidden');
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `frekwencja_kopia_${TODAY_STR}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Wyeksportowano kopię zapasową (JSON).', 'success');
+        }
+
+        function importDataJSON(event) {
+            document.getElementById('data-menu-dropdown').classList.add('hidden');
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    const importedBase = imported.baseTimetable || imported.timetable;
+                    if (!imported.subjects || !importedBase) {
+                        throw new Error('Nieprawidłowy format pliku.');
+                    }
+                    appState = {
+                        subjects: imported.subjects,
+                        baseTimetable: importedBase,
+                        weeklyTimetables: imported.weeklyTimetables || {},
+                        attendance: imported.attendance || {},
+                        theme: imported.theme || appState.theme
+                    };
+                    initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+                    saveToStorage();
+                    renderAll();
+                    showToast('Pomyślnie zaimportowano dane!', 'success');
+                } catch (err) {
+                    showToast('Błąd importu: nieprawidłowy plik JSON.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function promptResetAllData() {
+            document.getElementById('data-menu-dropdown').classList.add('hidden');
+            showConfirmModal(
+                'Wyczyścić wszystkie zapisane dane?',
+                'Spowoduje to usunięcie całej historii obecności i przywrócenie domyślnego planu lekcji. Tej operacji nie można cofnąć.',
+                () => {
+                    localStorage.removeItem(STORAGE_KEY);
+                    loadFromStorage();
+                    initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+                    renderAll();
+                    showToast('Wyczyszczono wszystkie dane.', 'info');
+                }
+            );
+        }
+
+        // =========================================================================
+        // 10. UI UTILITIES (CUSTOM MODAL & TOASTS)
+        // =========================================================================
+        function showConfirmModal(title, message, onConfirm) {
+            const overlay = document.getElementById('modal-overlay');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const cancelBtn = document.getElementById('modal-cancel');
+            const confirmBtn = document.getElementById('modal-confirm');
+
+            const close = () => {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+            };
+
+            cancelBtn.onclick = close;
+            confirmBtn.onclick = () => {
+                close();
+                onConfirm();
+            };
+
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 dark:bg-slate-700 text-white'
+            };
+
+            toast.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.textContent = message;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // Boot application
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
