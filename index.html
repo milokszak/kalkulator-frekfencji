@@ -143,6 +143,50 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
 </head>
+
+    <!-- Fullscreen Auth Gate (when logged out) -->
+    <div id="fullscreen-auth-screen" class="fixed inset-0 z-50 flex flex-col bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+        <div class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 flex items-center justify-end">
+            <button type="button" onclick="toggleTheme()" class="p-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-xs transition" title="Zmień motyw">
+                <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                <svg class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+            </button>
+        </div>
+
+        <div class="flex-1 flex items-center justify-center p-4">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-view-enter">
+                <div class="mb-5 text-center">
+                    <h2 id="fs-auth-title" class="text-xl font-bold text-slate-900 dark:text-white">Zaloguj się</h2>
+                    <p id="fs-auth-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Zaloguj się lub utwórz konto, aby wyświetlić swoje dane.</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-4 text-xs font-semibold">
+                    <button type="button" id="fs-auth-tab-login" onclick="switchFullscreenAuthMode('login')" class="py-2 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition">Logowanie</button>
+                    <button type="button" id="fs-auth-tab-register" onclick="switchFullscreenAuthMode('register')" class="py-2 rounded-lg text-slate-600 dark:text-slate-400 transition">Rejestracja</button>
+                </div>
+
+                <form id="fs-cloud-auth-form" onsubmit="handleFullscreenAuthSubmit(event)" class="space-y-3.5">
+                    <div>
+                        <label for="fs-auth-email" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Adres e-mail</label>
+                        <input type="email" id="fs-auth-email" required placeholder="twoj@email.pl" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label for="fs-auth-password" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Hasło</label>
+                        <input type="password" id="fs-auth-password" required minlength="6" placeholder="Minimum 6 znaków" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="flex items-center justify-between pt-1">
+                        <button type="button" onclick="handleFullscreenResetPassword()" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+                            Nie pamiętasz hasła?
+                        </button>
+                    </div>
+                    <button type="submit" id="fs-auth-submit" class="btn-sheen w-full py-2.5 px-4 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/20 transition">
+                        Zaloguj się
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
 
     <!-- Toast Notification Container -->
@@ -2897,6 +2941,225 @@
             setupDynamicPwaAssets();
             _origInitAppCloud();
             initFirebaseCloud();
+        };
+
+
+        // =========================================================================
+        // 12. READ-ONLY LOCKDOWN, NO LOCAL STORAGE & FULLSCREEN AUTH GATE
+        // =========================================================================
+        const READONLY_MODE = true;
+        let fsAuthMode = 'login';
+
+        function blockReadonlyEdit(actionLabel = 'Edycja jest wyłączona') {
+            showToast(`${actionLabel} (tryb tylko do odczytu).`, 'info');
+            return false;
+        }
+
+        // Disable localStorage reads and writes completely
+        loadFromStorage = function() {
+            appState = {
+                subjects: [...DEFAULT_SUBJECTS],
+                baseTimetable: JSON.parse(JSON.stringify(DEFAULT_TIMETABLE)),
+                weeklyTimetables: {},
+                attendance: {},
+                theme: appState && appState.theme ? appState.theme : 'light'
+            };
+        };
+
+        saveToStorage = function() {
+            // Local saving is completely disabled; sync only to cloud when authenticated
+            pushCurrentStateToCloud(appState);
+        };
+
+        // Block all edit & mutation functions
+        const _lockedMutationFns = [
+            'setLessonSubstitution',
+            'setLessonStatus',
+            'setAllDayStatus',
+            'addExtraLessonToDay',
+            'removeLessonFromDay',
+            'applyRangeSimulation',
+            'clearAllSimulations',
+            'handleTimetableDragStart',
+            'handleTimetableDragDrop',
+            'handleTimetableDropOnSlot',
+            'handleTimetableDropOnDay',
+            'setRandomNewSubjectColor',
+            'randomizeSingleSubjectColor',
+            'randomizeAllSubjectColors',
+            'openEditSubjectModal',
+            'saveEditedSubject',
+            'copyPreviousWeekTimetable',
+            'discardTimetableDraft',
+            'confirmAndApplyTimetable',
+            'addNewSubject',
+            'deleteSubject',
+            'addTimetableSlot',
+            'removeTimetableSlot',
+            'importDataJSON',
+            'promptResetAllData'
+        ];
+
+        _lockedMutationFns.forEach((fnName) => {
+            if (typeof window[fnName] === 'function') {
+                window[fnName] = function() {
+                    return blockReadonlyEdit();
+                };
+            }
+        });
+
+        function applyReadonlyDomLockdown() {
+            if (!READONLY_MODE) return;
+            const rootSelectors = ['#view-calendar', '#view-stats', '#view-timetable', '#data-menu-dropdown'];
+            rootSelectors.forEach((sel) => {
+                const container = document.querySelector(sel);
+                if (!container) return;
+                container.querySelectorAll('button, input, select').forEach((el) => {
+                    if (el.tagName === 'BUTTON') {
+                        el.setAttribute('aria-disabled', 'true');
+                        el.classList.add('opacity-55', 'cursor-not-allowed');
+                    } else if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
+                        el.setAttribute('disabled', 'disabled');
+                        el.classList.add('opacity-70', 'cursor-not-allowed');
+                    }
+                });
+                container.querySelectorAll('[draggable="true"]').forEach((el) => {
+                    el.setAttribute('draggable', 'false');
+                    el.classList.remove('cursor-grab', 'active:cursor-grabbing');
+                });
+            });
+        }
+
+        const _origRenderAllReadonly = renderAll;
+        renderAll = function() {
+            _origRenderAllReadonly();
+            applyReadonlyDomLockdown();
+        };
+
+        function switchFullscreenAuthMode(mode) {
+            fsAuthMode = mode;
+            const titleEl = document.getElementById('fs-auth-title');
+            const submitBtn = document.getElementById('fs-auth-submit');
+            const loginTab = document.getElementById('fs-auth-tab-login');
+            const regTab = document.getElementById('fs-auth-tab-register');
+
+            if (mode === 'register') {
+                if (titleEl) titleEl.textContent = 'Załóż konto';
+                if (submitBtn) submitBtn.textContent = 'Zarejestruj się';
+                if (regTab) regTab.className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition';
+                if (loginTab) loginTab.className = 'py-2 rounded-lg text-slate-600 dark:text-slate-400 transition';
+            } else {
+                if (titleEl) titleEl.textContent = 'Zaloguj się';
+                if (submitBtn) submitBtn.textContent = 'Zaloguj się';
+                if (loginTab) loginTab.className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs transition';
+                if (regTab) regTab.className = 'py-2 rounded-lg text-slate-600 dark:text-slate-400 transition';
+            }
+        }
+
+        async function handleFullscreenAuthSubmit(e) {
+            e.preventDefault();
+            if (!fbAuth) {
+                showToast('Moduł logowania nie jest jeszcze gotowy.', 'error');
+                return;
+            }
+            const email = document.getElementById('fs-auth-email').value.trim();
+            const password = document.getElementById('fs-auth-password').value;
+            const submitBtn = document.getElementById('fs-auth-submit');
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                if (fsAuthMode === 'register') {
+                    await fbAuth.createUserWithEmailAndPassword(email, password);
+                    showToast('Konto utworzone!', 'success');
+                } else {
+                    await fbAuth.signInWithEmailAndPassword(email, password);
+                    showToast('Zalogowano!', 'success');
+                }
+            } catch (err) {
+                let msg = 'Nie udało się uwierzytelnić konta.';
+                if (err.code === 'auth/email-already-in-use') msg = 'Ten adres e-mail ma już konto. Przełącz na Logowanie.';
+                else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') msg = 'Nieprawidłowy e-mail lub hasło.';
+                else if (err.code === 'auth/weak-password') msg = 'Hasło musi mieć co najmniej 6 znaków.';
+                else if (err.message) msg = err.message;
+                showToast(msg, 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        }
+
+        async function handleFullscreenResetPassword() {
+            if (!fbAuth) return;
+            const emailInput = document.getElementById('fs-auth-email');
+            const email = (emailInput ? emailInput.value : '').trim();
+            if (!email) {
+                showToast('Wpisz najpierw adres e-mail.', 'info');
+                if (emailInput) emailInput.focus();
+                return;
+            }
+            try {
+                await fbAuth.sendPasswordResetEmail(email, { url: getActionContinueUrl() });
+                showToast(`Wysłano link resetujący na ${email}.`, 'success');
+            } catch (err) {
+                showToast(err.message || 'Nie udało się wysłać linku resetującego.', 'error');
+            }
+        }
+
+        function syncFullscreenAuthGate() {
+            const gate = document.getElementById('fullscreen-auth-screen');
+            if (!gate) return;
+            if (fbUser) {
+                gate.classList.add('hidden');
+                gate.classList.remove('flex');
+            } else {
+                gate.classList.remove('hidden');
+                gate.classList.add('flex');
+            }
+        }
+
+        const _origUpdateCloudAccountUI = updateCloudAccountUI;
+        updateCloudAccountUI = function() {
+            _origUpdateCloudAccountUI();
+            syncFullscreenAuthGate();
+        };
+
+        const _origStartCloudRealtimeListener = startCloudRealtimeListener;
+        startCloudRealtimeListener = function(uid) {
+            const stateRef = fbDb.ref(`users/${uid}/appState`);
+            const onValueCb = (snapshot) => {
+                const remote = snapshot.val();
+                if (!remote) {
+                    pushCurrentStateToCloud(appState);
+                    return;
+                }
+                const merged = {
+                    subjects: Array.isArray(remote.subjects) ? remote.subjects : appState.subjects,
+                    baseTimetable: remote.baseTimetable || appState.baseTimetable,
+                    weeklyTimetables: remote.weeklyTimetables || {},
+                    attendance: remote.attendance || {},
+                    theme: remote.theme || appState.theme
+                };
+                if (JSON.stringify(appState) === JSON.stringify(merged)) {
+                    return;
+                }
+                isApplyingRemoteState = true;
+                appState = merged;
+                applyTheme(appState.theme);
+                initTimetableDraftForWeek(selectedTimetableMondayStr, true);
+                renderAll();
+                if (typeof previewRangeSimulation === 'function') {
+                    previewRangeSimulation();
+                }
+                isApplyingRemoteState = false;
+            };
+            stateRef.on('value', onValueCb);
+            fbUnsubscribe = () => stateRef.off('value', onValueCb);
+        };
+
+        const _origInitAppFinal = initApp;
+        initApp = function() {
+            _origInitAppFinal();
+            syncFullscreenAuthGate();
+            applyReadonlyDomLockdown();
         };
 
         // Boot application
