@@ -2945,17 +2945,11 @@
 
 
         // =========================================================================
-        // 12. READ-ONLY LOCKDOWN, NO LOCAL STORAGE & FULLSCREEN AUTH GATE
+        // 12. FULLSCREEN AUTH GATE & NO LOCAL STORAGE (FULL EDITING ENABLED)
         // =========================================================================
-        const READONLY_MODE = true;
         let fsAuthMode = 'login';
 
-        function blockReadonlyEdit(actionLabel = 'Edycja jest wyłączona') {
-            showToast(`${actionLabel} (tryb tylko do odczytu).`, 'info');
-            return false;
-        }
-
-        // Disable localStorage reads and writes completely
+        // Disable localStorage reads and writes; persist state exclusively in Firebase Cloud
         loadFromStorage = function() {
             appState = {
                 subjects: [...DEFAULT_SUBJECTS],
@@ -2967,73 +2961,7 @@
         };
 
         saveToStorage = function() {
-            // Local saving is completely disabled; sync only to cloud when authenticated
             pushCurrentStateToCloud(appState);
-        };
-
-        // Block all edit & mutation functions
-        const _lockedMutationFns = [
-            'setLessonSubstitution',
-            'setLessonStatus',
-            'setAllDayStatus',
-            'addExtraLessonToDay',
-            'removeLessonFromDay',
-            'applyRangeSimulation',
-            'clearAllSimulations',
-            'handleTimetableDragStart',
-            'handleTimetableDragDrop',
-            'handleTimetableDropOnSlot',
-            'handleTimetableDropOnDay',
-            'setRandomNewSubjectColor',
-            'randomizeSingleSubjectColor',
-            'randomizeAllSubjectColors',
-            'openEditSubjectModal',
-            'saveEditedSubject',
-            'copyPreviousWeekTimetable',
-            'discardTimetableDraft',
-            'confirmAndApplyTimetable',
-            'addNewSubject',
-            'deleteSubject',
-            'addTimetableSlot',
-            'removeTimetableSlot',
-            'importDataJSON',
-            'promptResetAllData'
-        ];
-
-        _lockedMutationFns.forEach((fnName) => {
-            if (typeof window[fnName] === 'function') {
-                window[fnName] = function() {
-                    return blockReadonlyEdit();
-                };
-            }
-        });
-
-        function applyReadonlyDomLockdown() {
-            if (!READONLY_MODE) return;
-            const rootSelectors = ['#view-calendar', '#view-stats', '#view-timetable', '#data-menu-dropdown'];
-            rootSelectors.forEach((sel) => {
-                const container = document.querySelector(sel);
-                if (!container) return;
-                container.querySelectorAll('button, input, select').forEach((el) => {
-                    if (el.tagName === 'BUTTON') {
-                        el.setAttribute('aria-disabled', 'true');
-                        el.classList.add('opacity-55', 'cursor-not-allowed');
-                    } else if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
-                        el.setAttribute('disabled', 'disabled');
-                        el.classList.add('opacity-70', 'cursor-not-allowed');
-                    }
-                });
-                container.querySelectorAll('[draggable="true"]').forEach((el) => {
-                    el.setAttribute('draggable', 'false');
-                    el.classList.remove('cursor-grab', 'active:cursor-grabbing');
-                });
-            });
-        }
-
-        const _origRenderAllReadonly = renderAll;
-        renderAll = function() {
-            _origRenderAllReadonly();
-            applyReadonlyDomLockdown();
         };
 
         function switchFullscreenAuthMode(mode) {
@@ -3122,7 +3050,6 @@
             syncFullscreenAuthGate();
         };
 
-        const _origStartCloudRealtimeListener = startCloudRealtimeListener;
         startCloudRealtimeListener = function(uid) {
             const stateRef = fbDb.ref(`users/${uid}/appState`);
             const onValueCb = (snapshot) => {
@@ -3159,7 +3086,6 @@
         initApp = function() {
             _origInitAppFinal();
             syncFullscreenAuthGate();
-            applyReadonlyDomLockdown();
         };
 
         // Boot application
