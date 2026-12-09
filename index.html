@@ -143,7 +143,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
 </head>
-<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col overflow-x-hidden">
 
     <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -266,20 +266,20 @@
                 </div>
             </div>
 
-            <!-- Navigation Tabs -->
-            <nav class="flex space-x-1 sm:space-x-2 overflow-x-auto pb-0 -mb-px">
-                <button onclick="switchTab('calendar')" id="tab-btn-calendar" class="tab-btn active-tab whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                    Kalendarz i Dziennik
+            <!-- Navigation Tabs (icons-only grid on mobile, icon + label on desktop) -->
+            <nav class="grid grid-cols-3 sm:flex sm:space-x-2 pb-0 -mb-px">
+                <button onclick="switchTab('calendar')" id="tab-btn-calendar" title="Kalendarz i Dziennik" aria-label="Kalendarz i Dziennik" class="tab-btn active-tab justify-center sm:justify-start whitespace-nowrap py-3 px-2 sm:px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-5 h-5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <span class="hidden sm:inline">Kalendarz i Dziennik</span>
                 </button>
-                <button onclick="switchTab('stats')" id="tab-btn-stats" class="tab-btn whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-                    Statystyki i Symulator
-                    <span id="sim-badge-count" class="hidden ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300">0</span>
+                <button onclick="switchTab('stats')" id="tab-btn-stats" title="Statystyki i Symulator" aria-label="Statystyki i Symulator" class="tab-btn relative justify-center sm:justify-start whitespace-nowrap py-3 px-2 sm:px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-5 h-5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                    <span class="hidden sm:inline">Statystyki i Symulator</span>
+                    <span id="sim-badge-count" class="hidden sm:ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/60 dark:text-purple-300">0</span>
                 </button>
-                <button onclick="switchTab('timetable')" id="tab-btn-timetable" class="tab-btn whitespace-nowrap py-3 px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
-                    Plan Lekcji i Przedmioty
+                <button onclick="switchTab('timetable')" id="tab-btn-timetable" title="Plan Lekcji i Przedmioty" aria-label="Plan Lekcji i Przedmioty" class="tab-btn justify-center sm:justify-start whitespace-nowrap py-3 px-2 sm:px-4 border-b-2 font-semibold text-sm flex items-center gap-2 transition">
+                    <svg class="w-5 h-5 sm:w-4 sm:h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+                    <span class="hidden sm:inline">Plan Lekcji i Przedmioty</span>
                 </button>
             </nav>
         </div>
@@ -393,13 +393,15 @@
                     </div>
 
                     <!-- Add Extra Lesson / Substitution -->
-                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 mt-auto">
-                        <div class="flex gap-2">
-                            <select id="extra-lesson-subject" class="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <div class="pt-3.5 border-t border-slate-100 dark:border-slate-800 mt-auto">
+                        <label for="extra-lesson-subject" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Dodaj dodatkową lekcję:</label>
+                        <div class="flex flex-col sm:flex-row items-stretch gap-2">
+                            <select id="extra-lesson-subject" class="w-full min-w-0 sm:flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                 <!-- Populated dynamically -->
                             </select>
-                            <button onclick="addExtraLessonToDay()" class="btn-sheen px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition whitespace-nowrap">
-                                + Dodaj lekcję
+                            <button type="button" onclick="addExtraLessonToDay()" style="background-color: #4f46e5; color: #ffffff;" class="btn-sheen w-full sm:w-auto shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-500/25 transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+                                <span>Dodaj lekcję</span>
                             </button>
                         </div>
                         <p class="text-[11px] text-slate-400 mt-1.5">Użyj, aby dodać zastępstwo lub dodatkową godzinę w tym dniu.</p>
@@ -672,10 +674,9 @@
     </main>
 
     <!-- Footer -->
-    <footer class="border-t border-slate-200 dark:border-slate-800 py-4 mt-8 bg-white/50 dark:bg-slate-900/50">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span>Wszystkie dane zapisywane są lokalnie w Twojej przeglądarce (localStorage).</span>
-            <span>Próg klasyfikacji w polskiej szkole: <strong>50.00%</strong> obecności.</span>
+    <footer class="border-t border-slate-200/70 dark:border-slate-800/70 py-3 mt-8 bg-white/40 dark:bg-slate-900/40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center text-[11px] text-slate-400 dark:text-slate-500">
+            <span>by milokszak</span>
         </div>
     </footer>
 
@@ -2197,7 +2198,7 @@
                         <div class="space-y-2 flex-1 mb-3">${slotsHtml || '<p class="text-xs text-slate-400 text-center py-8 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">Przeciągnij tu lekcję lub dodaj poniżej</p>'}</div>
                         <div class="mt-auto pt-2.5 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-col gap-1.5">
                             <select id="tt-select-${day.dayNum}" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">${subjectOptionsHtml}</select>
-                            <button type="button" onclick="addTimetableSlot(${day.dayNum})" class="btn-sheen w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">+ Dodaj lekcję</button>
+                            <button type="button" onclick="addTimetableSlot(${day.dayNum})" style="background-color: #4f46e5; color: #ffffff;" class="btn-sheen w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">+ Dodaj lekcję</button>
                         </div>
                     </div>`;
             }).join('');
