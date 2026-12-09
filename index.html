@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pl" class="light">
+<html lang="pl" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -142,6 +142,11 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 
+<script>
+        if (document.documentElement) {
+            document.documentElement.classList.add('dark');
+        }
+    </script>
 </head>
 
     <!-- Fullscreen Auth Gate (when logged out) -->
@@ -763,7 +768,7 @@
             baseTimetable: { 1: [], 2: [], 3: [], 4: [], 5: [] },
             weeklyTimetables: {},
             attendance: {},
-            theme: 'light'
+            theme: 'dark'
         };
 
         // UI Navigation State
@@ -822,7 +827,7 @@
                         baseTimetable: legacyTimetable,
                         weeklyTimetables: parsed.weeklyTimetables || {},
                         attendance: parsed.attendance || {},
-                        theme: parsed.theme || 'light'
+                        theme: parsed.theme || 'dark'
                     };
                 } else {
                     appState.subjects = [...DEFAULT_SUBJECTS];
@@ -2655,7 +2660,7 @@
                     baseTimetable: remote.baseTimetable || appState.baseTimetable,
                     weeklyTimetables: remote.weeklyTimetables || {},
                     attendance: remote.attendance || {},
-                    theme: remote.theme || appState.theme
+                    theme: remote.theme || 'dark'
                 };
 
                 if (JSON.stringify(appState) === JSON.stringify(merged)) {
@@ -2956,7 +2961,7 @@
                 baseTimetable: JSON.parse(JSON.stringify(DEFAULT_TIMETABLE)),
                 weeklyTimetables: {},
                 attendance: {},
-                theme: appState && appState.theme ? appState.theme : 'light'
+                theme: 'dark'
             };
         };
 
@@ -3063,7 +3068,7 @@
                     baseTimetable: remote.baseTimetable || appState.baseTimetable,
                     weeklyTimetables: remote.weeklyTimetables || {},
                     attendance: remote.attendance || {},
-                    theme: remote.theme || appState.theme
+                    theme: remote.theme || 'dark'
                 };
                 if (JSON.stringify(appState) === JSON.stringify(merged)) {
                     return;
