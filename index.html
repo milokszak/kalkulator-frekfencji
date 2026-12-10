@@ -13,7 +13,7 @@
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
-                    },                    
+                    },
                     colors: {
                         primary: {
                             50: '#eef2ff',
@@ -254,7 +254,7 @@
                     </div>
                     <div>
                         <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-tight">Kalkulator Frekwencji</h1>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Dziennik obecności & symulator frekwencji</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Dziennik obecności & symulator „co jeśli”</p>
                     </div>
                 </div>
 
@@ -591,7 +591,13 @@
                         </select>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
+                                <!-- Widok mobilny (bez poziomego przewijania) -->
+                <div id="subjects-stats-mobile" class="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    <!-- Renderowane dynamicznie w JS -->
+                </div>
+
+                <!-- Widok desktopowy -->
+                <div class="hidden md:block overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -1254,7 +1260,7 @@
                                 Nieobecny
                             </button>
                             <button onclick="setLessonStatus(${idx}, 'sim_absent')" class="${btnBase} ${simAbsentCls}" title="Symuluj nieobecność w przyszłości">
-                                Sym: Nieobecny
+                                Sym: Brak
                             </button>
                             <button onclick="setLessonStatus(${idx}, 'sim_present')" class="${btnBase} ${simPresentCls}" title="Symuluj obecność w przyszłości">
                                 Sym: Obecny
@@ -1326,7 +1332,7 @@
             const labels = {
                 present: 'Obecny',
                 absent: 'Nieobecny',
-                sim_absent: 'Sym: Nieobecny',
+                sim_absent: 'Sym: Brak',
                 sim_present: 'Sym: Obecny',
                 cancelled: 'Odwołana / Dzień wolny'
             };
@@ -1545,12 +1551,13 @@
             const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.25)';
             const textColor = isDark ? '#94a3b8' : '#64748b';
 
-            const W = 820;
-            const H = 260;
-            const padL = 44;
-            const padR = 24;
-            const padT = 20;
-            const padB = 42;
+            const isMobile = window.innerWidth < 640;
+            const W = isMobile ? 420 : 820;
+            const H = isMobile ? 220 : 260;
+            const padL = isMobile ? 36 : 44;
+            const padR = isMobile ? 14 : 24;
+            const padT = 18;
+            const padB = isMobile ? 34 : 42;
             const plotW = W - padL - padR;
             const plotH = H - padT - padB;
 
@@ -1610,7 +1617,8 @@
             }
 
             // X labels (avoid crowding if many weeks)
-            const labelStep = Math.max(1, Math.ceil(series.length / 8));
+            const maxLabels = isMobile ? 4 : 8;
+            const labelStep = Math.max(1, Math.ceil(series.length / maxLabels));
             let xLabelsHtml = '';
             series.forEach((pt, idx) => {
                 if (idx % labelStep === 0 || idx === series.length - 1) {
@@ -1639,8 +1647,8 @@
             `).join('');
 
             container.innerHTML = `
-                <div class="relative w-full overflow-x-auto">
-                    <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[540px] h-auto select-none">
+                <div class="relative w-full">
+                    <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto select-none">
                         <defs>
                             <linearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="0%" stop-color="#6366f1" stop-opacity="${isDark ? '0.24' : '0.16'}" />
@@ -1684,6 +1692,14 @@
             const tip = document.getElementById('trend-chart-tooltip');
             if (tip) tip.classList.add('hidden');
         }
+
+        window.addEventListener('resize', () => {
+            const statsView = document.getElementById('view-stats');
+            if (statsView && !statsView.classList.contains('hidden')) {
+                renderWeeklyTrendChart();
+            }
+        });
+
 
         function updateGlobalHeaderStats() {
             const stats = calculateAttendanceStats();
@@ -1908,6 +1924,68 @@
                         </tr>
                     `;
                 }).join('');
+
+            const mobileList = document.getElementById('subjects-stats-mobile');
+            if (mobileList) {
+                if (enrichedSubjects.length === 0) {
+                    mobileList.innerHTML = `
+                        <div class="py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                            Brak przedmiotów spełniających kryteria wyszukiwania.
+                        </div>
+                    `;
+                } else {
+                    mobileList.innerHTML = enrichedSubjects.map(item => {
+                        let simBadge = '';
+                        if (item.simAbsent > 0 || item.simPresent > 0) {
+                            const parts = [];
+                            if (item.simAbsent > 0) parts.push(`<span class="text-purple-600 dark:text-purple-400 font-bold">-${item.simAbsent}</span>`);
+                            if (item.simPresent > 0) parts.push(`<span class="text-sky-600 dark:text-sky-400 font-bold">+${item.simPresent}</span>`);
+                            simBadge = `<span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px]">Sym: ${parts.join(' / ')}</span>`;
+                        }
+
+                        const bufferBadge = item.pTot > 0
+                            ? (item.isDanger
+                                ? `<span class="text-[11px] font-bold text-rose-600 dark:text-rose-400">Brakuje ${item.pTot - 2 * item.pPres} obec.</span>`
+                                : `<span class="text-[11px] font-semibold ${item.buffer <= 1 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}">Zapas: ${item.buffer} lekcji</span>`)
+                            : '';
+
+                        return `
+                            <div class="p-4 space-y-2.5 ${item.isDanger ? 'bg-rose-50/40 dark:bg-rose-950/20' : ''}">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${item.subject.color}"></span>
+                                        <span class="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">${item.subject.name}</span>
+                                    </div>
+                                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0">${item.present} / ${item.cTot}</span>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-2 pt-0.5">
+                                    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Aktualna</div>
+                                        <div class="text-sm font-bold ${item.cPct !== null && item.cPct < 50 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">
+                                            ${item.cPct !== null ? `${item.cPct.toFixed(2)}%` : 'Brak'}
+                                        </div>
+                                    </div>
+                                    <div class="rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 px-3 py-2">
+                                        <div class="text-[10px] uppercase tracking-wider text-indigo-500 dark:text-indigo-400 font-semibold">Przewidywana</div>
+                                        <div class="flex items-center gap-1.5">
+                                            <span class="text-sm font-extrabold ${item.isDanger ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-400'}">
+                                                ${item.pPct !== null ? `${item.pPct.toFixed(2)}%` : 'Brak'}
+                                            </span>
+                                            ${item.isDanger ? '<span class="px-1 py-0.5 text-[9px] font-bold rounded bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300">&lt;50%</span>' : ''}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between gap-2 pt-0.5">
+                                    <div>${simBadge}</div>
+                                    <div>${bufferBadge}</div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
             }
 
             renderWeeklyTrendChart();
